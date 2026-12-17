@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/**
+ * Runs one Step of one Delivery. The scheduler, not the Provider, owns never-post-twice: a Step's
+ * outcome is saved in the Delivery's own storage (the journal) before it is written to D1, and a saved
+ * outcome is recorded again instead of calling the network again.
+ */
+import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId } from "../../shared/domain";
+import { readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import type { Env } from "../env";
+import type { StepResult } from "../provider";
+import { findProvider } from "../providers/registry";
+import { RETRY_POLICY } from "../scheduler";
+import { addPostEvent, findDeliveryRow, findPostRow, parseJsonObject, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
+import { runStep } from "./run-step";
+
+/** Shortest wait between two Steps. */
+const MIN_STEP_GAP_MS = 1000;
+
+/** A Step's outcome as the journal keeps it. */
+export interface StepOutcome {
+  result: StepResult;
+  at: number;
+  /** "Bluesky · Personal", for the timeline. */
+  target: string;
+}
+
+/** Where a Delivery keeps its outcome between the network answering and D1 recording it. */
+export interface StepJournal {
+  load(): Promise<StepOutcome | undefined>;
+  save(outcome: StepOutcome): Promise<void>;
+  clear(): Promise<void>;
+}
+
+/**
+ * Runs the Delivery's next Step. Returns the milliseconds until the next Step, or null when the
+ * Delivery is finished (or gone). Throws only when our own storage fails, before or after the network
+ * call; the journal makes the retry safe.
+ */
+export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumber: number, journal: StepJournal): Promise<number | null> {
+  const delivery = await findDeliveryRow(env.DB, deliveryId);
+  if (!delivery || delivery.status === "published" || delivery.status === "failed") {
+    await journal.clear();
+    return null;
+  }
+
+  let outcome = await journal.load();
+  if (!outcome) {
+    if (delivery.status === "pending") {
+      // Claim it; no change means it was deleted or changed since it was read.
+      const now = Date.now();
+      const [claimed] = await env.DB.batch([
+        env.DB.prepare("UPDATE deliveries SET status = 'running', attempt_count = attempt_count + 1, updated_at = ? WHERE id = ? AND status = 'pending'").bind(now, delivery.id),
+        ...refreshPostStatus(env.DB, delivery.post_id as PostId, now),
+      ]);
+      if (!claimed?.meta.changes) return null;
+    }
+    outcome = await attemptStep(env, delivery, stepNumber);
+    await journal.save(outcome);
+  }
+  const nextMs = await recordOutcome(env, delivery, outcome);
+  await journal.clear();
+  return nextMs;
+}
+
+/** Calls the Provider for one Step. Failures to read our own data throw; the Provider's never do. */
+async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number): Promise<StepOutcome> {
+  const provider = findProvider(delivery.provider_id);
+  const [post, account] = await Promise.all([findPostRow(env.DB, delivery.post_id as PostId), readAccountRecord(env, delivery.account_id as AccountId)]);
+  const target = `${provider?.name ?? delivery.provider_id} · ${account?.label ?? "a disconnected account"}`;
+  const fail = (message: string): StepOutcome => ({
+    result: { kind: "error", message, isRetryable: false, needsReconnect: false, retryAfterMs: null, spent: {} },
+    at: Date.now(),
+    target,
+  });
+  if (!post) return fail("The post was deleted.");
+  if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
+  if (!account) return fail("This account was disconnected.");
+
+  const options = (parseJsonObject(post.options_by_provider)[provider.id] ?? {}) as JsonObject;
+  const text = (parseJsonObject(post.text_by_provider)[provider.id] as string | undefined)?.trim() || post.text;
+  let result = await runStep(
+    provider,
+    {
+      // Provider Apps arrive with ticket 13.
+      app: {},
+      account,
+      fetch: (input, init) => fetch(input, init),
+      saveTokens: async (tokens) => {
+        account.tokens = tokens;
+        try {
+          await saveAccountTokens(env, account.id, tokens);
+        } catch (error) {
+          // Publish with the new login anyway; the next Step renews again if it must.
+          console.error(`Couldn't save renewed tokens for account ${account.id}:`, error);
+        }
+      },
+      now: () => Date.now(),
+    },
+    { text, media: [], options: provider.options.parse(options), state: parseJsonObject(delivery.state), stepNumber },
+  );
+  if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
+    result = { kind: "error", message: `${provider.name} kept processing for too long. Try again later.`, isRetryable: false, needsReconnect: false, retryAfterMs: null, spent: {} };
+  }
+  return { result, at: Date.now(), target };
+}
+
+/** Writes an outcome to D1. Safe to repeat with the same outcome. */
+async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, target }: StepOutcome): Promise<number | null> {
+  const db = env.DB;
+  const postId = delivery.post_id as PostId;
+  const deliveryId = delivery.id as DeliveryId;
+  switch (result.kind) {
+    case "done":
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE deliveries SET status = 'published', platform_post_id = ?, url = ?, error = NULL, retry_block = NULL, state = '{}', published_at = ?, updated_at = ?
+             WHERE id = ? AND status = 'running'`,
+          )
+          .bind(result.platformPostId, result.url, at, at, deliveryId),
+        addPostEvent(db, { postId, deliveryId, type: "published", message: `Posted to ${target}`, at }),
+        ...refreshPostStatus(db, postId, at),
+      ]);
+      return null;
+    case "wait":
+      await db
+        .prepare("UPDATE deliveries SET state = ?, run_at = ?, updated_at = ? WHERE id = ? AND status = 'running'")
+        .bind(JSON.stringify(result.state), at + result.afterMs, at, deliveryId)
+        .run();
+      return Math.max(MIN_STEP_GAP_MS, result.afterMs);
+    case "error": {
+      // Automatic retries arrive with ticket 10: for now every error is final.
+      const error: DeliveryError = { message: result.message, isRetryable: result.isRetryable, needsReconnect: result.needsReconnect, retryAfterMs: result.retryAfterMs };
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE deliveries SET status = 'failed', error = ?, retry_block = ?, state = '{}', updated_at = ?
+             WHERE id = ? AND status = 'running'`,
+          )
+          .bind(JSON.stringify(error), result.needsReconnect ? "needs_reconnect" : null, at, deliveryId),
+        ...(result.needsReconnect ? [db.prepare("UPDATE accounts SET status = 'needs_reconnect' WHERE id = ?").bind(delivery.account_id)] : []),
+        addPostEvent(db, { postId, deliveryId, type: "failed", message: `${target} failed: ${result.message}`, at }),
+        ...refreshPostStatus(db, postId, at),
+      ]);
+      return null;
+    }
+  }
+}
+
+/** Gives up on a Delivery that couldn't run at all, so its Post doesn't wait forever. */
+export async function abandonDelivery(env: Env, deliveryId: DeliveryId, message: string): Promise<void> {
+  const now = Date.now();
+  const error: DeliveryError = { message, isRetryable: true, needsReconnect: false, retryAfterMs: null };
+  const row = await env.DB.prepare(
+    "UPDATE deliveries SET status = 'failed', error = ?, state = '{}', updated_at = ? WHERE id = ? AND status IN ('pending', 'running') RETURNING post_id",
+  )
+    .bind(JSON.stringify(error), now, deliveryId)
+    .first<{ post_id: string }>();
+  if (!row) return;
+  const postId = row.post_id as PostId;
+  await env.DB.batch([addPostEvent(env.DB, { postId, deliveryId, type: "failed", message, at: now }), ...refreshPostStatus(env.DB, postId, now)]);
+}

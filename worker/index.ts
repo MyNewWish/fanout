@@ -9,6 +9,7 @@
 import { Hono } from "hono";
 import { accountRoutes } from "./api/account-routes";
 import { buildBootstrap } from "./api/bootstrap";
+import { postRoutes } from "./api/post-routes";
 import { providerRoutes } from "./api/provider-routes";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
@@ -47,6 +48,7 @@ signedIn.use(requireSession());
 signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
 signedIn.route("/providers", providerRoutes);
 signedIn.route("/accounts", accountRoutes);
+signedIn.route("/posts", postRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));

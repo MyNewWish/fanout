@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/** One Post: where it went, what happened, and its history (design: PostDetail). */
+import { useEffect, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import type { PostDetail } from "../../shared/api";
+import type { Delivery, PostId } from "../../shared/domain";
+import { callApi, useApi } from "../api";
+import { DeliveryStatusPill } from "../components/post-status";
+import { buttonClass, Card, Notice } from "../components/ui";
+import { formatTime, formatWhen, summarizeText } from "../format";
+import { useBootstrap } from "../session";
+
+/** How often the page checks on a Post that is still posting. */
+const REFRESH_MS = 3000;
+
+/** The post detail page. */
+export function PostDetailPage() {
+  const postId = (useParams().postId ?? "") as PostId;
+  const detail = useApi("GET /api/posts/:postId", { params: { postId } }, postId);
+  const isPosting = detail.data?.post.status === "publishing";
+  const reload = detail.reload;
+  useEffect(() => {
+    if (!isPosting) return;
+    const timer = setInterval(reload, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [isPosting, reload]);
+
+  if (detail.error) {
+    return (
+      <Page>
+        <Notice tone="bad" role="alert">
+          {detail.error.code === "not_found" ? "This post doesn't exist anymore." : detail.error.message}
+        </Notice>
+      </Page>
+    );
+  }
+  if (!detail.data) return null;
+  return <PostView detail={detail.data} />;
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-[1160px] flex-col gap-5 px-6 pt-7 pb-14">
+      <Link to="/posts" className="text-accent self-start text-sm font-semibold no-underline">
+        ← Posts
+      </Link>
+      {children}
+    </div>
+  );
+}
+
+function PostView({ detail }: { detail: PostDetail }) {
+  const { bootstrap } = useBootstrap();
+  const navigate = useNavigate();
+  const { post, deliveries, events } = detail;
+  const { timezone } = bootstrap.settings;
+  const publishedCount = deliveries.filter((d) => d.status === "published").length;
+  const headline =
+    post.status === "publishing"
+      ? `Posting now · ${publishedCount} of ${deliveries.length} accounts so far`
+      : post.publishedAt
+        ? `Posted ${formatWhen(post.publishedAt, timezone).replace(/^Today,/, "today at").replace(/^Yesterday,/, "yesterday at")} · ${publishedCount} of ${deliveries.length} accounts`
+        : `Created ${formatWhen(post.createdAt, timezone)}`;
+
+  async function remove() {
+    const isLive = publishedCount > 0;
+    const question = isLive ? "Delete this post from Fanout? It stays on the networks where it was posted." : "Delete this post?";
+    if (!window.confirm(question)) return;
+    await callApi("DELETE /api/posts/:postId", { params: { postId: post.id } });
+    await navigate("/posts");
+  }
+
+  return (
+    <Page>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="font-display text-[28px] font-bold">{summarizeText(post.text)}</h1>
+          <span className="text-muted text-[15px]">{headline}</span>
+        </div>
+        <button type="button" className={buttonClass("danger")} onClick={() => void remove()}>
+          Delete
+        </button>
+      </div>
+      <div className="flex flex-wrap items-start gap-5">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
+          <Card>
+            <h2 className="font-display text-lg font-bold">Deliveries</h2>
+            <div className="flex flex-col">
+              {deliveries.map((delivery) => (
+                <DeliveryRow key={delivery.id} delivery={delivery} />
+              ))}
+            </div>
+          </Card>
+          <Card>
+            <h2 className="font-display text-lg font-bold">Content</h2>
+            <p className="m-0 text-[15px] leading-relaxed whitespace-pre-wrap">{post.text}</p>
+          </Card>
+        </div>
+        <aside className="flex-[1_1_280px]">
+          <Card>
+            <h2 className="font-display text-lg font-bold">History</h2>
+            <ol className="m-0 flex list-none flex-col gap-2.5 p-0 text-sm leading-normal">
+              {[...events].reverse().map((event, index) => (
+                <li key={index}>
+                  <b>{formatTime(event.createdAt, timezone)}</b> {event.message ?? event.type}
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </aside>
+      </div>
+    </Page>
+  );
+}
+
+function DeliveryRow({ delivery }: { delivery: Delivery }) {
+  const { bootstrap } = useBootstrap();
+  const { timezone } = bootstrap.settings;
+  const provider = bootstrap.providers.find((p) => p.id === delivery.providerId);
+  const account = bootstrap.accounts.find((a) => a.id === delivery.accountId);
+  const name = provider?.name ?? delivery.providerId;
+  const line =
+    delivery.status === "published"
+      ? `Posted ${formatTime(delivery.updatedAt, timezone)}`
+      : delivery.status === "failed"
+        ? `Failed after ${delivery.attemptCount} attempt${delivery.attemptCount === 1 ? "" : "s"}`
+        : delivery.status === "postponed"
+          ? (delivery.postponedReason ?? "Waiting for a limit to reset")
+          : delivery.status === "running"
+            ? "Posting now"
+            : "Waiting to start";
+  return (
+    <div className="border-line flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-3.5 first:border-t-0 first:pt-0">
+      <span className="flex flex-[1_1_220px] flex-col gap-0.5">
+        <b>
+          {name} · {account?.label ?? "Disconnected account"}
+        </b>
+        <span className="text-muted text-[13px]">{line}</span>
+      </span>
+      <DeliveryStatusPill status={delivery.status} />
+      {delivery.status === "published" && delivery.url ? (
+        <a href={delivery.url} target="_blank" rel="noreferrer" className="text-accent text-sm font-semibold">
+          View on {name} ↗
+        </a>
+      ) : null}
+      {delivery.status === "failed" && delivery.error ? (
+        <div className="flex basis-full flex-wrap items-center gap-3">
+          <span className="text-muted flex-[1_1_300px] text-sm">
+            {name} said: <i>“{delivery.error.message}”</i>
+          </span>
+          {delivery.retryBlock === "needs_reconnect" ? (
+            <Link to={`/providers/${delivery.providerId}`} className={buttonClass()}>
+              Reconnect
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

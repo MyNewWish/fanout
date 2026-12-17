@@ -1,19 +1,100 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-import type { Env } from "../env";
-
 /**
- * One object per Delivery; its alarm is the schedule. Declared now so the binding and its Durable
- * Object migration exist from the first deploy; publishing arrives with tickets 06 and 07.
+ * One object per Delivery; its alarm is the schedule, and each alarm runs one Step. The alarm handler
+ * never throws: the runtime retries a thrown alarm only a few times, then drops it.
  */
-export class DeliveryObject implements DurableObject {
-  constructor(
-    readonly state: DurableObjectState,
-    readonly env: Env,
-  ) {}
+import { DurableObject } from "cloudflare:workers";
+import type { DeliveryId } from "../../shared/domain";
+import { ensureMigrated } from "../db/migrate";
+import type { Env } from "../env";
+import { RETRY_POLICY } from "../scheduler";
+import { abandonDelivery, runDeliveryStep, type StepJournal, type StepOutcome } from "./run-delivery";
 
-  async fetch(): Promise<Response> {
-    return new Response(null, { status: 501 });
+/** Storage keys. */
+const DELIVERY_ID_KEY = "deliveryId";
+const STEP_NUMBER_KEY = "stepNumber";
+const OUTCOME_KEY = "outcome";
+const INFRA_FAILURE_COUNT_KEY = "infraFailureCount";
+
+/** The wait after the nth consecutive failure of our own storage: doubling, capped. */
+export function computeInfraRetryMs(failureCount: number): number {
+  const { baseMs, maxMs } = RETRY_POLICY.infraRetry;
+  return Math.min(baseMs * 2 ** (failureCount - 1), maxMs);
+}
+
+/** The Durable Object behind one Delivery. */
+export class DeliveryObject extends DurableObject<Env> {
+  /** Starts (or restarts) the Delivery: forgets earlier progress and sets the alarm. */
+  async arm(deliveryId: DeliveryId, runAt: number): Promise<void> {
+    const storage = this.ctx.storage;
+    await storage.deleteAll();
+    await storage.put(DELIVERY_ID_KEY, deliveryId);
+    await storage.put(STEP_NUMBER_KEY, 0);
+    await storage.setAlarm(Math.max(runAt, Date.now()));
   }
+
+  /** Stops the Delivery. */
+  async cancel(): Promise<void> {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  async alarm(): Promise<void> {
+    const storage = this.ctx.storage;
+    const deliveryId = await storage.get<DeliveryId>(DELIVERY_ID_KEY);
+    if (!deliveryId) return;
+    const stepNumber = ((await storage.get<number>(STEP_NUMBER_KEY)) ?? 0) + 1;
+    await storage.put(STEP_NUMBER_KEY, stepNumber);
+    let nextMs: number | null;
+    try {
+      await ensureMigrated(this.env.DB);
+      nextMs = await runDeliveryStep(this.env, deliveryId, stepNumber, this.createJournal());
+      await storage.delete(INFRA_FAILURE_COUNT_KEY);
+    } catch (error) {
+      nextMs = await this.handleInfraFailure(deliveryId, error);
+    }
+    // Cancelled while the Step ran: don't re-arm.
+    if (nextMs !== null && (await storage.get<DeliveryId>(DELIVERY_ID_KEY)) === deliveryId) await storage.setAlarm(Date.now() + nextMs);
+  }
+
+  private async handleInfraFailure(deliveryId: DeliveryId, error: unknown): Promise<number | null> {
+    const storage = this.ctx.storage;
+    const failureCount = ((await storage.get<number>(INFRA_FAILURE_COUNT_KEY)) ?? 0) + 1;
+    await storage.put(INFRA_FAILURE_COUNT_KEY, failureCount);
+    console.error(`Delivery ${deliveryId}: step failed (${failureCount}/${RETRY_POLICY.infraRetry.maxFailureCount}):`, error);
+    if (failureCount < RETRY_POLICY.infraRetry.maxFailureCount) return computeInfraRetryMs(failureCount);
+    // The network already answered: keep trying to record that, never mark it failed.
+    if (await storage.get(OUTCOME_KEY)) return RETRY_POLICY.infraRetry.maxMs;
+    try {
+      await abandonDelivery(this.env, deliveryId, "Fanout couldn't reach its database to publish this. Use Retry.");
+      return null;
+    } catch {
+      return RETRY_POLICY.infraRetry.maxMs;
+    }
+  }
+
+  private createJournal(): StepJournal {
+    const storage = this.ctx.storage;
+    return {
+      load: () => storage.get<StepOutcome>(OUTCOME_KEY),
+      save: (outcome) => storage.put(OUTCOME_KEY, outcome),
+      clear: async () => void (await storage.delete(OUTCOME_KEY)),
+    };
+  }
+}
+
+function getDeliveryObject(env: Env, deliveryId: DeliveryId): DurableObjectStub<DeliveryObject> {
+  return env.DELIVERY.get(env.DELIVERY.idFromName(deliveryId));
+}
+
+/** Sets a Delivery to run at `runAt`. */
+export async function armDelivery(env: Env, deliveryId: DeliveryId, runAt: number): Promise<void> {
+  await getDeliveryObject(env, deliveryId).arm(deliveryId, runAt);
+}
+
+/** Stops a Delivery's alarm. */
+export async function cancelDelivery(env: Env, deliveryId: DeliveryId): Promise<void> {
+  await getDeliveryObject(env, deliveryId).cancel();
 }

@@ -11,6 +11,9 @@ import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
 import { AccountsPage } from "./pages/accounts-page";
+import { ComposerPage } from "./pages/composer-page";
+import { PostDetailPage } from "./pages/post-detail-page";
+import { PostsPage } from "./pages/posts-page";
 import { ProviderSetupPage } from "./pages/provider-setup-page";
 import { ProvidersPage } from "./pages/providers-page";
 import { SettingsPage } from "./pages/settings-page";
@@ -29,6 +32,10 @@ export function App() {
   return (
     <Routes>
       <Route element={<SignedInShell />}>
+        <Route path="/" element={<Navigate to="/posts" replace />} />
+        <Route path="/posts" element={<PostsPage />} />
+        <Route path="/posts/:postId" element={<PostDetailPage />} />
+        <Route path="/compose" element={<ComposerPage />} />
         <Route path="/providers" element={<ProvidersPage />} />
         <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
         <Route path="/accounts" element={<AccountsPage />} />

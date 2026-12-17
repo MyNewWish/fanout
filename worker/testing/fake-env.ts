@@ -7,6 +7,8 @@
  */
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Env } from "../env";
+import { DeliveryObject } from "../scheduler/delivery-object";
+import { FakeDurableObjectNamespace } from "./fake-durable-objects";
 
 /** D1 rejects statements with more bound parameters than this. */
 const D1_PARAM_LIMIT = 100;
@@ -88,19 +90,22 @@ export class FakeD1 {
   }
 }
 
+/** The Env tests get: real classes over in-memory bindings. */
+export type FakeEnv = Env & { DB: FakeD1; DELIVERY: FakeDurableObjectNamespace<DeliveryObject> };
+
 /** An Env for tests, with a fresh empty database. */
-export function createFakeEnv(): Env & { DB: FakeD1 } {
-  const env = {
+export function createFakeEnv(): FakeEnv {
+  const env: FakeEnv = {
     DB: new FakeD1(),
     MEDIA: {} as R2Bucket,
     OAUTH_KV: {} as KVNamespace,
-    DELIVERY: {} as DurableObjectNamespace,
+    DELIVERY: new FakeDurableObjectNamespace((state) => new DeliveryObject(state, env)),
     ACCOUNT: {} as DurableObjectNamespace,
     ASSETS: {} as Fetcher,
     ALLOWED_EMAILS: "owner@example.com",
     ENCRYPTION_KEY: "test-encryption-key",
-  };
-  return env as unknown as Env & { DB: FakeD1 };
+  } as unknown as FakeEnv;
+  return env;
 }
 
 /** An ExecutionContext that runs nothing in the background. */
