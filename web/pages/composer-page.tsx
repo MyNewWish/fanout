@@ -1,45 +1,101 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** Writing a Post once for several Accounts (design: Composer). */
+/** Writing a Post once for several Accounts, and editing drafts and scheduled Posts (design: Composer). */
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
-import type { AccountSummary, ProviderSummary } from "../../shared/api";
+import { Link, useNavigate, useParams } from "react-router";
+import type { AccountSummary, PostDetail, ProviderSummary } from "../../shared/api";
 import { countText } from "../../shared/count-text";
-import { callApi, readFormError, type FormError } from "../api";
+import type { AccountId, PostId, Schedule } from "../../shared/domain";
+import { callApi, readFormError, useApi, type FormError } from "../api";
+import { INPUT_CLASS } from "../components/field-input";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
+import { fromWallTime, toWallTime } from "../format";
 import { useBootstrap } from "../session";
 
-/** The new-post page. */
+/** The composer's choices for when to post, in the design's words. */
+const WHEN_CHOICES = [
+  { kind: "now", label: "Post now" },
+  { kind: "later", label: "Schedule" },
+  { kind: "draft", label: "Keep as draft" },
+] as const;
+type WhenKind = (typeof WHEN_CHOICES)[number]["kind"];
+
+/** A new Post. */
 export function ComposerPage() {
-  const { bootstrap } = useBootstrap();
+  return <Composer existing={null} />;
+}
+
+/** Editing a draft or scheduled Post. */
+export function EditPostPage() {
+  const postId = (useParams().postId ?? "") as PostId;
+  const detail = useApi("GET /api/posts/:postId", { params: { postId } }, postId);
+  if (detail.error) {
+    return (
+      <div className="mx-auto max-w-[1160px] px-6 py-8">
+        <Notice tone="bad" role="alert">
+          {detail.error.message}
+        </Notice>
+      </div>
+    );
+  }
+  if (!detail.data) return null;
+  if (detail.data.post.status !== "draft" && detail.data.post.status !== "scheduled") {
+    return (
+      <div className="mx-auto max-w-[1160px] px-6 py-8">
+        <Notice tone="info">
+          This post has started publishing, so it can't be changed. <Link to={`/posts/${postId}`}>See how it went</Link>.
+        </Notice>
+      </div>
+    );
+  }
+  return <Composer existing={detail.data} />;
+}
+
+function Composer({ existing }: { existing: PostDetail | null }) {
+  const { bootstrap, reloadBootstrap } = useBootstrap();
   const navigate = useNavigate();
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [text, setText] = useState("");
+  const { accounts, providers } = bootstrap;
+  const { timezone } = bootstrap.settings;
+  const existingPost = existing?.post ?? null;
+  const [selectedIds, setSelectedIds] = useState<string[]>(existing?.deliveries.map((d) => d.accountId) ?? []);
+  const [text, setText] = useState(existingPost?.text ?? "");
+  const [when, setWhen] = useState<WhenKind>(existingPost?.status === "scheduled" ? "later" : existingPost ? "draft" : "now");
+  const [wallTime, setWallTime] = useState(existingPost?.scheduledAt ? toWallTime(existingPost.scheduledAt, timezone) : "");
   const [error, setError] = useState<FormError | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const { accounts, providers } = bootstrap;
   const providerOf = (account: AccountSummary) => providers.find((p) => p.id === account.providerId);
   const chosenProviders = providers.filter((p) => accounts.some((a) => selectedIds.includes(a.id) && a.providerId === p.id));
   const overLimit = chosenProviders.filter((p) => countText(text, p.content.charCount) > p.content.maxChars);
+  const scheduledAt = fromWallTime(wallTime, timezone);
 
   function toggle(id: string) {
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   }
 
-  async function publish(event: FormEvent) {
-    event.preventDefault();
+  async function save(schedule: Schedule) {
     setError(null);
     setIsBusy(true);
     try {
-      const detail = await callApi("POST /api/posts", { body: { text, accountIds: selectedIds as AccountSummary["id"][], schedule: { kind: "now" } } });
+      const body = { text, accountIds: selectedIds as AccountId[], schedule };
+      const detail = existingPost
+        ? await callApi("PATCH /api/posts/:postId", { params: { postId: existingPost.id }, body })
+        : await callApi("POST /api/posts", { body });
+      reloadBootstrap();
       await navigate(`/posts/${detail.post.id}`);
     } catch (caught) {
       setError(readFormError(caught));
     } finally {
       setIsBusy(false);
     }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (when === "draft") void save({ kind: "draft" });
+    else if (when === "now") void save({ kind: "now" });
+    else if (scheduledAt !== null) void save({ kind: "at", at: scheduledAt });
   }
 
   if (accounts.length === 0) {
@@ -53,11 +109,26 @@ export function ComposerPage() {
     );
   }
 
-  const blocker = selectedIds.length === 0 ? "Choose at least one account." : !text.trim() ? "Write something to post." : overLimit.length ? `Too long for ${overLimit.map((p) => p.name).join(" and ")}.` : null;
+  const countLabel = selectedIds.length === 1 ? "1 account" : `${selectedIds.length} accounts`;
+  const blocker =
+    when === "draft"
+      ? null
+      : selectedIds.length === 0
+        ? "Choose at least one account."
+        : !text.trim()
+          ? "Write something to post."
+          : overLimit.length
+            ? `Too long for ${overLimit.map((p) => p.name).join(" and ")}.`
+            : when === "later" && scheduledAt === null
+              ? "Pick a date and time."
+              : when === "later" && scheduledAt !== null && scheduledAt < Date.now()
+                ? "That time has passed."
+                : null;
+  const cta = isBusy ? "Saving…" : when === "now" ? `Post now to ${countLabel}` : when === "later" ? `Schedule for ${countLabel}` : "Save draft";
   return (
-    <form onSubmit={(event) => void publish(event)} className="mx-auto flex max-w-[1160px] flex-wrap items-start gap-6 px-6 pt-8 pb-14">
+    <form onSubmit={submit} className="mx-auto flex max-w-[1160px] flex-wrap items-start gap-6 px-6 pt-8 pb-14">
       <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
-        <h1 className="font-display text-3xl font-bold">New post</h1>
+        <h1 className="font-display text-3xl font-bold">{existingPost ? "Edit post" : "New post"}</h1>
         <Card>
           <h2 id="post-to" className="font-display text-lg font-bold">
             Post to
@@ -72,7 +143,7 @@ export function ComposerPage() {
                   key={account.id}
                   type="button"
                   aria-pressed={isOn}
-                  disabled={isBlocked}
+                  disabled={isBlocked && !isOn}
                   title={isBlocked ? "Reconnect this account first" : undefined}
                   onClick={() => toggle(account.id)}
                   className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${isOn ? "bg-soft text-accent border-accent" : "bg-panel text-text border-line"}`}
@@ -108,14 +179,47 @@ export function ComposerPage() {
       </div>
       <aside className="flex flex-[1_1_280px] flex-col gap-3">
         <Card>
-          <h2 className="font-display text-lg font-bold">When</h2>
-          <p className="text-muted m-0 text-sm">Now. Scheduling arrives in the next version.</p>
+          <h2 id="when" className="font-display text-lg font-bold">
+            When
+          </h2>
+          <div role="radiogroup" aria-labelledby="when" className="flex flex-col gap-2">
+            {WHEN_CHOICES.map((choice) => {
+              const isOn = when === choice.kind;
+              return (
+                <button
+                  key={choice.kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={isOn}
+                  onClick={() => setWhen(choice.kind)}
+                  className={`min-h-11 cursor-pointer rounded-[10px] border px-3.5 text-left text-sm font-semibold ${isOn ? "bg-soft text-accent border-accent" : "bg-panel text-text border-line"}`}
+                >
+                  {choice.label}
+                </button>
+              );
+            })}
+          </div>
+          {when === "later" ? (
+            <label className="flex flex-col gap-1.5 text-sm font-semibold">
+              Date and time
+              <input type="datetime-local" className={INPUT_CLASS} value={wallTime} onChange={(e) => setWallTime(e.target.value)} />
+              <span className="text-muted text-[13px] font-normal">
+                Your time zone: {timezone}. <Link to="/settings">Change</Link>
+              </span>
+            </label>
+          ) : null}
+          {error?.field === "schedule" ? <FieldError message={error.message} /> : null}
         </Card>
         <button type="submit" disabled={isBusy || blocker !== null} className={`${buttonClass("primary")} min-h-12 w-full`}>
-          {isBusy ? "Publishing…" : selectedIds.length > 1 ? `Publish to ${selectedIds.length} accounts` : "Publish now"}
+          {cta}
         </button>
+        {when !== "draft" ? (
+          <button type="button" disabled={isBusy} className={`${buttonClass()} w-full`} onClick={() => void save({ kind: "draft" })}>
+            Save as draft
+          </button>
+        ) : null}
         {blocker && !isBusy ? <p className="text-muted m-0 text-sm">{blocker}</p> : null}
-        {error && error.field !== "text" && error.field !== "accountIds" ? (
+        {error && !["text", "accountIds", "schedule"].includes(error.field ?? "") ? (
           <Notice tone="bad" role="alert">
             {error.message}
           </Notice>

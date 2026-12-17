@@ -68,15 +68,17 @@ export class FakeDurableObjectNamespace<T extends AlarmObject> {
 
   /**
    * Fires alarms in time order, as the runtime would, until none is due by `until` (default: all of
-   * them, however far ahead). Returns how many ran. Stops after `maxCount` to catch endless loops.
+   * them, however far ahead). `setClock`, when given, moves the test clock to each alarm's time before
+   * it fires. Returns how many ran. Stops after `maxCount` to catch endless loops.
    */
-  async runAlarms({ until = Infinity, maxCount = 500 }: { until?: number; maxCount?: number } = {}): Promise<number> {
+  async runAlarms({ until = Infinity, maxCount = 500, setClock }: { until?: number; maxCount?: number; setClock?: (at: number) => void } = {}): Promise<number> {
     let count = 0;
     for (;;) {
       const due = [...this.states.entries()].filter(([, s]) => s.alarmAt !== null && s.alarmAt <= until).sort((a, b) => a[1].alarmAt! - b[1].alarmAt!)[0];
       if (!due) return count;
       if (++count > maxCount) throw new Error(`More than ${maxCount} alarms ran; something keeps re-arming.`);
       const [name, state] = due;
+      setClock?.(state.alarmAt!);
       state.alarmAt = null;
       await this.objects.get(name)!.alarm();
     }

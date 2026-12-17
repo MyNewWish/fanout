@@ -19,3 +19,8 @@ export async function armDelivery(env: Env, deliveryId: DeliveryId, runAt: numbe
 export async function cancelDelivery(env: Env, deliveryId: DeliveryId): Promise<void> {
   await getDeliveryObject(env, deliveryId).cancel();
 }
+
+/** Sets an alarm for now if the Delivery has none; true when it had to. Never resets progress. */
+export async function ensureDeliveryArmed(env: Env, deliveryId: DeliveryId): Promise<boolean> {
+  return getDeliveryObject(env, deliveryId).ensureArmed(deliveryId);
+}

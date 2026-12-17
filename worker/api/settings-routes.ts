@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/** /api/settings: instance-wide settings. Secrets are never settings: they live in Cloudflare. */
+import { Hono } from "hono";
+import type { AppEnv } from "../http/app-env";
+import { createErrorResponse } from "../http/errors";
+import { readJsonObject } from "../http/field-values";
+import { writeSetting } from "../settings";
+import { readSettings } from "./bootstrap";
+
+/** Whether the runtime knows this IANA time zone. */
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The /api/settings routes; signed in. */
+export const settingsRoutes = new Hono<AppEnv>();
+
+settingsRoutes.get("/", async (c) => c.json(await readSettings(c.env)));
+
+settingsRoutes.patch("/", async (c) => {
+  const body = await readJsonObject(c.req.raw);
+  if (body?.timezone !== undefined) {
+    if (typeof body.timezone !== "string" || !isTimeZone(body.timezone)) {
+      return createErrorResponse("validation", "Pick a time zone from the list, such as Europe/Lisbon.", "timezone");
+    }
+    await writeSetting(c.env.DB, "timezone", body.timezone);
+  }
+  return c.json(await readSettings(c.env));
+});

@@ -11,7 +11,7 @@ import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
 import { AccountsPage } from "./pages/accounts-page";
-import { ComposerPage } from "./pages/composer-page";
+import { ComposerPage, EditPostPage } from "./pages/composer-page";
 import { PostDetailPage } from "./pages/post-detail-page";
 import { PostsPage } from "./pages/posts-page";
 import { ProviderSetupPage } from "./pages/provider-setup-page";
@@ -36,6 +36,7 @@ export function App() {
         <Route path="/posts" element={<PostsPage />} />
         <Route path="/posts/:postId" element={<PostDetailPage />} />
         <Route path="/compose" element={<ComposerPage />} />
+        <Route path="/posts/:postId/edit" element={<EditPostPage />} />
         <Route path="/providers" element={<ProvidersPage />} />
         <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
         <Route path="/accounts" element={<AccountsPage />} />

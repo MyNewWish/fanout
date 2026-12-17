@@ -42,6 +42,7 @@ export function answerBluesky(network: FakeNetwork, { onCreate }: { onCreate?: F
     if (password !== BLUESKY_APP_PASSWORD) return Response.json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, { status: 401 });
     return Response.json({ accessJwt: createAccessJwt(), refreshJwt: "r.e30.s", did: `did:plc:${identifier.split(".")[0]}`, handle: identifier });
   });
+  network.on(`POST ${BLUESKY_PDS}/xrpc/com.atproto.server.refreshSession`, () => Response.json({ accessJwt: createAccessJwt(), refreshJwt: "r.e30.s" }));
   network.on(`GET ${BLUESKY_PDS}/xrpc/app.bsky.actor.getProfile`, () => Response.json({ displayName: "Someone" }));
   const create: FakeHandler = async (request) => {
     const body = (await request.json()) as { repo: string; rkey: string; record: { text: string } };

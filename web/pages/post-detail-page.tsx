@@ -58,7 +58,11 @@ function PostView({ detail }: { detail: PostDetail }) {
   const headline =
     post.status === "publishing"
       ? `Posting now · ${publishedCount} of ${deliveries.length} accounts so far`
-      : post.publishedAt
+      : post.status === "scheduled" && post.scheduledAt
+        ? `Scheduled for ${formatWhen(post.scheduledAt, timezone)} · ${deliveries.length} account${deliveries.length === 1 ? "" : "s"}`
+        : post.status === "draft"
+          ? "Draft · not scheduled"
+          : post.publishedAt
         ? `Posted ${formatWhen(post.publishedAt, timezone).replace(/^Today,/, "today at").replace(/^Yesterday,/, "yesterday at")} · ${publishedCount} of ${deliveries.length} accounts`
         : `Created ${formatWhen(post.createdAt, timezone)}`;
 
@@ -74,12 +78,19 @@ function PostView({ detail }: { detail: PostDetail }) {
     <Page>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[28px] font-bold">{summarizeText(post.text)}</h1>
+          <h1 className="font-display text-[28px] font-bold">{summarizeText(post.text) || "Untitled draft"}</h1>
           <span className="text-muted text-[15px]">{headline}</span>
         </div>
-        <button type="button" className={buttonClass("danger")} onClick={() => void remove()}>
-          Delete
-        </button>
+        <div className="flex gap-2">
+          {post.status === "draft" || post.status === "scheduled" ? (
+            <Link to={`/posts/${post.id}/edit`} className={buttonClass()}>
+              Edit
+            </Link>
+          ) : null}
+          <button type="button" className={buttonClass("danger")} onClick={() => void remove()}>
+            Delete
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">

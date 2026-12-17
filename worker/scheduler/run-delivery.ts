@@ -13,7 +13,7 @@ import type { StepResult } from "../provider";
 import { findProvider } from "../providers/registry";
 import { RETRY_POLICY } from "../scheduler";
 import { addPostEvent, findDeliveryRow, findPostRow, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
-import { cancelDelivery } from "./delivery-alarm";
+import { cancelDelivery, ensureDeliveryArmed } from "./delivery-alarm";
 import { createErrorResult, runStep } from "./run-step";
 
 /** Shortest wait between two Steps. */
@@ -52,7 +52,18 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
       // Claim it; no change means it was deleted or changed since it was read.
       const now = Date.now();
       const [claimed] = await env.DB.batch([
-        env.DB.prepare("UPDATE deliveries SET status = 'running', attempt_count = attempt_count + 1, updated_at = ? WHERE id = ? AND status = 'pending'").bind(now, delivery.id),
+        // A Post being edited is locked as a draft: its Deliveries can't start.
+        env.DB.prepare(
+          `UPDATE deliveries SET status = 'running', attempt_count = attempt_count + 1, updated_at = ?
+           WHERE id = ? AND status = 'pending' AND (SELECT status FROM posts WHERE posts.id = deliveries.post_id) IN ('scheduled', 'publishing')`,
+        ).bind(now, delivery.id),
+        // The first Delivery to start moves a scheduled Post to publishing; say so once.
+        env.DB.prepare(
+          `INSERT INTO post_events (post_id, delivery_id, type, message, created_at)
+           SELECT ?1, NULL, 'publishing', 'Started posting', ?2
+           WHERE (SELECT status FROM posts WHERE id = ?1) = 'scheduled'
+             AND EXISTS (SELECT 1 FROM deliveries WHERE id = ?3 AND status = 'running')`,
+        ).bind(delivery.post_id, now, delivery.id),
         ...refreshPostStatus(env.DB, delivery.post_id as PostId, now),
       ]);
       if (!claimed?.meta.changes) return null;
@@ -177,4 +188,29 @@ export async function stopAccountDeliveries(env: Env, accountId: AccountId, mess
     ...postIds.flatMap((postId) => refreshPostStatus(env.DB, postId, now)),
   ]);
   await Promise.all(results.map((r) => cancelDelivery(env, r.id as DeliveryId).catch((e: unknown) => console.error(`Couldn't cancel delivery ${r.id}:`, e))));
+}
+
+/** Deliveries this long overdue have lost their alarm (a healthy one runs within seconds). */
+const LOST_ALARM_GRACE_MS = 10 * 60_000;
+/** Deliveries checked per cron run; each check is one subrequest (Free plan: 50 per run). */
+const MAX_REARM_COUNT = 40;
+
+/** Re-arms overdue Deliveries whose alarm went missing. Returns how many were re-armed. */
+export async function rearmLostDeliveries(env: Env, now: number): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `SELECT deliveries.id FROM deliveries JOIN posts ON posts.id = deliveries.post_id
+     WHERE deliveries.status IN ('pending', 'running') AND posts.status IN ('scheduled', 'publishing') AND deliveries.run_at <= ?
+     ORDER BY deliveries.run_at LIMIT ?`,
+  )
+    .bind(now - LOST_ALARM_GRACE_MS, MAX_REARM_COUNT)
+    .all<{ id: string }>();
+  let count = 0;
+  for (const { id } of results) {
+    try {
+      if (await ensureDeliveryArmed(env, id as DeliveryId)) count++;
+    } catch (error) {
+      console.error(`Couldn't re-arm delivery ${id}:`, error);
+    }
+  }
+  return count;
 }

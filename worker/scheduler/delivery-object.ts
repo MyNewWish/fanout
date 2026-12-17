@@ -35,6 +35,23 @@ export class DeliveryObject extends DurableObject<Env> {
     await storage.setAlarm(Math.max(runAt, Date.now()));
   }
 
+  /**
+   * Re-arms a Delivery whose alarm went missing. A no-op when an alarm is set. Keeps the step count and
+   * any journaled outcome: the claim in D1 and the journal still guarantee it publishes at most once.
+   */
+  async ensureArmed(deliveryId: DeliveryId): Promise<boolean> {
+    const storage = this.ctx.storage;
+    if ((await storage.getAlarm()) !== null) return false;
+    const storedId = await storage.get<DeliveryId>(DELIVERY_ID_KEY);
+    if (storedId && storedId !== deliveryId) return false;
+    if (!storedId) {
+      await storage.put(DELIVERY_ID_KEY, deliveryId);
+      await storage.put(STEP_NUMBER_KEY, 0);
+    }
+    await storage.setAlarm(Date.now());
+    return true;
+  }
+
   /** Stops the Delivery. */
   async cancel(): Promise<void> {
     await this.ctx.storage.deleteAlarm();

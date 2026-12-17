@@ -8,7 +8,7 @@ import { POST_STATUSES, type AccountId, type PostId, type PostStatus } from "../
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
-import { createPost, PostRejectedError } from "../posts/create-post";
+import { createPost, PostRejectedError, updatePost } from "../posts/create-post";
 import { deletePostRows, findPostRow, listDeliveryIds, listPostSummaries, readPostDetail } from "../posts/post-store";
 import { cancelDelivery } from "../scheduler/delivery-alarm";
 
@@ -44,6 +44,17 @@ postRoutes.post("/", async (c) => {
 postRoutes.get("/:postId", async (c) => {
   const detail = await readPostDetail(c.env.DB, c.req.param("postId") as PostId);
   return detail ? c.json(detail) : createErrorResponse("not_found", "No such post.");
+});
+
+postRoutes.patch("/:postId", async (c) => {
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return createErrorResponse("validation", "Send the changes as a JSON object.");
+  try {
+    return c.json(await updatePost(c.env, c.req.param("postId") as PostId, body as Partial<PostInput>));
+  } catch (error) {
+    if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
+    throw error;
+  }
 });
 
 postRoutes.delete("/:postId", async (c) => {

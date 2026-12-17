@@ -102,8 +102,8 @@ export function PostsPage() {
                 return (
                   <tr key={post.id}>
                     <th scope="row" className="border-line border-t px-4 py-3 text-left font-normal">
-                      <Link to={`/posts/${post.id}`} className="text-text flex flex-col gap-0.5 no-underline">
-                        <b className="font-semibold">{summarizeText(post.text)}</b>
+                      <Link to={post.status === "draft" ? `/posts/${post.id}/edit` : `/posts/${post.id}`} className="text-text flex flex-col gap-0.5 no-underline">
+                        <b className="font-semibold">{summarizeText(post.text) || "Untitled draft"}</b>
                         <span className="text-muted text-[13px]">Text only</span>
                       </Link>
                     </th>

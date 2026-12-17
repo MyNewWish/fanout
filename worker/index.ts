@@ -11,6 +11,8 @@ import { accountRoutes } from "./api/account-routes";
 import { buildBootstrap } from "./api/bootstrap";
 import { postRoutes } from "./api/post-routes";
 import { providerRoutes } from "./api/provider-routes";
+import { settingsRoutes } from "./api/settings-routes";
+import { rearmLostDeliveries } from "./scheduler/run-delivery";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
@@ -49,6 +51,7 @@ signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get
 signedIn.route("/providers", providerRoutes);
 signedIn.route("/accounts", accountRoutes);
 signedIn.route("/posts", postRoutes);
+signedIn.route("/settings", settingsRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));
@@ -62,6 +65,8 @@ export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
     await ensureMigrated(env.DB);
-    await deleteExpiredSessions(env.DB, Date.now());
+    const now = Date.now();
+    await deleteExpiredSessions(env.DB, now);
+    await rearmLostDeliveries(env, now);
   },
 } satisfies ExportedHandler<Env>;
