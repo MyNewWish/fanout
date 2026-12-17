@@ -8,6 +8,10 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 - Only the email addresses you allow can sign in, with GitHub or Google.
 - AI assistants such as Claude connect at `https://<your-fanout>/mcp` and ask you to approve them in the browser.
 
+> **Status: v0.1.0, not tested in the real world yet.** Every feature passes its automated tests (317 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
+>
+> Fanout was specified, designed and built by Claude Code in one day, with a human only making decisions. [How it was built](docs/how-it-was-built.md).
+
 ## Deploy
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
