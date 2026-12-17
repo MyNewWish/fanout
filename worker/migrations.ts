@@ -19,7 +19,9 @@ export interface MigrationRunner {
   pending(): Promise<Migration[]>;
   /**
    * Apply every pending migration in order, each in its own batch, recording it in the migrations table.
-   * Concurrent callers wait on one lock, so a migration never runs twice.
+   * The ledger row is written in the same transaction as the schema change, and its name is unique: that
+   * row is the lock. When another isolate gets there first, this caller's batch rolls back and it moves
+   * on, so a migration never runs twice.
    */
   apply(): Promise<{ applied: Migration[]; current: number }>;
 }

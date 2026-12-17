@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `wrangler dev`. The Deploy to Cloudflare button asks for these too.
+ALLOWED_EMAILS="you@example.com"
+ENCRYPTION_KEY="replace with the output of: openssl rand -base64 32"

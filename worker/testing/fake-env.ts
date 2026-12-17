@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/**
+ * Test doubles for the Worker's bindings (spec, seam 1). D1 runs on node:sqlite with D1's
+ * transactional `batch` and its 100-bound-parameter cap; the rest are empty until a ticket needs them.
+ */
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { Env } from "../env";
+
+/** D1 rejects statements with more bound parameters than this. */
+const D1_PARAM_LIMIT = 100;
+
+interface FakeResult {
+  results: Record<string, unknown>[];
+  success: true;
+  meta: { changes: number };
+}
+
+class FakeStatement {
+  constructor(
+    private readonly db: FakeD1,
+    readonly sql: string,
+    readonly params: unknown[] = [],
+  ) {}
+
+  bind(...params: unknown[]): FakeStatement {
+    return new FakeStatement(this.db, this.sql, params);
+  }
+
+  async first<T>(column?: string): Promise<T | null> {
+    const row = this.db.execute(this).results[0];
+    if (!row) return null;
+    return (column ? row[column] : row) as T;
+  }
+
+  async all<T>(): Promise<{ results: T[]; success: true; meta: { changes: number } }> {
+    return this.db.execute(this) as unknown as { results: T[]; success: true; meta: { changes: number } };
+  }
+
+  async run(): Promise<FakeResult> {
+    return this.db.execute(this);
+  }
+}
+
+/** An in-memory D1Database. */
+export class FakeD1 {
+  readonly sqlite = new DatabaseSync(":memory:");
+  /** Throw from the next statement whose SQL matches, as a D1 outage would. */
+  failNext: RegExp | null = null;
+
+  prepare(sql: string): FakeStatement {
+    return new FakeStatement(this, sql);
+  }
+
+  /** Runs one statement. Public only for FakeStatement. */
+  execute(statement: FakeStatement): FakeResult {
+    if (this.failNext?.test(statement.sql)) {
+      this.failNext = null;
+      throw new Error("D1_ERROR: simulated outage");
+    }
+    if (statement.params.length > D1_PARAM_LIMIT) throw new Error("D1_ERROR: too many SQL variables");
+    for (const p of statement.params) {
+      if (p === undefined) throw new Error("D1_TYPE_ERROR: Type 'undefined' not supported");
+    }
+    const prepared = this.sqlite.prepare(statement.sql);
+    const params = statement.params as SQLInputValue[];
+    if (/^\s*(SELECT|WITH|PRAGMA)\b/i.test(statement.sql) || /\bRETURNING\b/i.test(statement.sql)) {
+      return { results: prepared.all(...params).map((r) => ({ ...r })), success: true, meta: { changes: 0 } };
+    }
+    return { results: [], success: true, meta: { changes: Number(prepared.run(...params).changes) } };
+  }
+
+  /** Like D1: all statements in one transaction, rolled back together on any error. */
+  async batch(statements: FakeStatement[]): Promise<FakeResult[]> {
+    this.sqlite.exec("BEGIN");
+    try {
+      const out = statements.map((s) => this.execute(s));
+      this.sqlite.exec("COMMIT");
+      return out;
+    } catch (error) {
+      this.sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /** Reads rows directly, for assertions. */
+  rows<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.sqlite.prepare(sql).all(...params).map((r) => ({ ...r })) as T[];
+  }
+}
+
+/** An Env for tests, with a fresh empty database. */
+export function createFakeEnv(): Env & { DB: FakeD1 } {
+  const env = {
+    DB: new FakeD1(),
+    MEDIA: {} as R2Bucket,
+    OAUTH_KV: {} as KVNamespace,
+    DELIVERY: {} as DurableObjectNamespace,
+    ACCOUNT: {} as DurableObjectNamespace,
+    ASSETS: { fetch: async () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }) } as unknown as Fetcher,
+    ALLOWED_EMAILS: "owner@example.com",
+    ENCRYPTION_KEY: "test-encryption-key",
+  };
+  return env as unknown as Env & { DB: FakeD1 };
+}
+
+/** An ExecutionContext that runs nothing in the background. */
+export function createFakeContext(): ExecutionContext {
+  return { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
+}
