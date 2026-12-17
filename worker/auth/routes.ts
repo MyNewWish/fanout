@@ -83,7 +83,9 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
   const providerErrorCode = c.req.query("error");
   if (providerErrorCode) {
     console.error("sign-in refused by the provider", provider, providerErrorCode);
-    return isAppRejectionCode(providerErrorCode) ? rejectApp() : refuse("denied");
+    if (isAppRejectionCode(providerErrorCode)) return rejectApp();
+    // Only the person cancelling is "denied"; anything else on the provider's side is worth another try.
+    return refuse(providerErrorCode === "access_denied" ? "denied" : "failed");
   }
   const code = c.req.query("code");
   if (!code) return refuse("denied");

@@ -192,6 +192,14 @@ describe("when GitHub or Google turns sign-in down", () => {
     expect(response.headers.get("location")).toBe("/sign-in?error=denied");
   });
 
+  it.each(["temporarily_unavailable", "server_error"])("says to try again when the provider sends back %s", async (code) => {
+    const env = withGoogleSignIn(createFakeEnv());
+
+    const response = await returnFromProvider(env, "google", `error=${code}`);
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=failed");
+  });
+
   it("still says to try again when GitHub can't be reached", async () => {
     const env = withGitHubSignIn(createFakeEnv());
     network.on("POST https://github.com/login/oauth/access_token", () => {
