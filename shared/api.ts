@@ -11,6 +11,7 @@
 import type {
   Account,
   AccountId,
+  ActivityEntryId,
   BudgetCheck,
   BudgetStatus,
   Delivery,
@@ -195,6 +196,70 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+// ---------- activity ----------
+
+/** Every action an Activity entry can record. */
+export const ACTIVITY_ACTIONS = [
+  "sign_in",
+  "sign_in_refused",
+  "sign_out",
+  "post_create",
+  "post_update",
+  "post_delete",
+  "post_retry",
+  "post_duplicate",
+  "account_connect",
+  "account_update",
+  "account_remove",
+  "provider_app_save",
+  "provider_app_remove",
+  "settings_update",
+  "media_upload",
+  "mcp_client_approve",
+  "mcp_client_deny",
+  "mcp_client_revoke",
+] as const;
+/** An action an Activity entry records. */
+export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/** How an action arrived: a dashboard session, or an approved AI client over MCP. */
+export const ACTIVITY_VIAS = ["dashboard", "mcp"] as const;
+/** How an action arrived. */
+export type ActivityVia = (typeof ACTIVITY_VIAS)[number];
+
+/** What kind of thing an Activity entry is about. */
+export const ACTIVITY_TARGET_KINDS = ["post", "account", "provider_app", "settings", "media", "mcp_client"] as const;
+/** What kind of thing an Activity entry is about. */
+export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
+
+/** Whether the action worked. */
+export const ACTIVITY_OUTCOMES = ["ok", "failed"] as const;
+/** Whether the action worked. */
+export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
+
+/** One action in the signed-in user's own Activity. */
+export interface ActivityEntry {
+  id: ActivityEntryId;
+  at: Millis;
+  via: ActivityVia;
+  /** The AI client's OAuth client ID and name; null for the dashboard. */
+  clientId: string | null;
+  clientName: string | null;
+  action: ActivityAction;
+  targetKind: ActivityTargetKind | null;
+  targetId: string | null;
+  /** The target's name when the entry was written, kept after the target is deleted. */
+  targetLabel: string | null;
+  /** Action-specific facts, such as the Post mode or the changed settings' names. */
+  detail: JsonObject | null;
+  ip: string | null;
+  country: string | null;
+  userAgent: string | null;
+  outcome: ActivityOutcome;
+  /** A short reason when the outcome is failed. */
+  failure: string | null;
+}
+
 /** The services people sign in with. */
 export const SIGN_IN_PROVIDERS = ["github", "google"] as const;
 /** A service people sign in with. */
@@ -281,6 +346,9 @@ export interface ApiRoutes {
 
   "GET /api/notifications": Route<{ query: { cursor?: string }; res: Page<Notification> }>;
   "POST /api/notifications/mark-read": Route<{ body: { ids: NotificationId[] | "all" }; res: NoContent }>;
+
+  /** The signed-in user's own Activity, newest first. */
+  "GET /api/activity": Route<{ query: { cursor?: string }; res: Page<ActivityEntry> }>;
 
   "GET /api/settings": Route<{ res: Settings }>;
   "PATCH /api/settings": Route<{ body: { timezone?: string }; res: Settings }>;

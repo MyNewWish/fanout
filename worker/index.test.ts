@@ -2,6 +2,8 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 import { describe, expect, it, vi } from "vitest";
+import { createMigrationRunner } from "./db/migrate";
+import { MIGRATIONS } from "./db/migration-list";
 import { createFakeContext, createFakeEnv, type FakeD1 } from "./testing/fake-env";
 
 /** A fresh copy of the Worker module, as a new isolate would load it after a deploy. */
@@ -44,8 +46,21 @@ describe("the Worker", () => {
 
     await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
     expect(readTableNames(env.DB)).toContain("settings");
+  });
+
+  it("brings a v0.1.0 database up to date, adding the activity table", async () => {
+    const worker = await loadWorker();
+    const env = createFakeEnv();
+    // v0.1.0 shipped migrations 1 to 8.
+    await createMigrationRunner(env.DB, MIGRATIONS.filter((m) => m.version <= 8)).apply();
+
+    const response = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
+
+    expect(response.status).toBe(200);
+    expect(readAppliedMigrations(env.DB).at(-1)).toBe("0009_activity.sql");
+    expect(readTableNames(env.DB)).toContain("activity");
   });
 
   it("does not touch the schema again on later requests", async () => {
@@ -71,7 +86,7 @@ describe("the Worker", () => {
     const responses = await Promise.all(requests);
 
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
   });
 
   it("answers 500 while the database is unreachable and migrates on the next request", async () => {
@@ -87,7 +102,7 @@ describe("the Worker", () => {
       error: { code: "internal", message: "The database isn't ready. Try again in a moment.", field: null },
     });
     expect(next.status).toBe(200);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
   });
 
   it("applies migrations from the cron safety net too", async () => {
@@ -98,6 +113,6 @@ describe("the Worker", () => {
 
     await worker.scheduled(cron, env);
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
   });
 });

@@ -6,11 +6,11 @@ Spec: `../spec.md` (sections "Data model", "Recording", "API", "Retention", "Das
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Sign-in through GitHub and Google records `sign_in`; a not-verified allowed email records `sign_in_refused`; a non-allowed email records nothing
-- [ ] Sign-out records `sign_out`
-- [ ] Two users each see only their own entries; paging returns each entry once, newest first
-- [ ] A removed email is refused by `GET /api/activity`
-- [ ] The cron deletes entries older than 90 days; a failed insert doesn't fail the action
-- [ ] The migration applies from empty and on top of v0.1.0's schema
+- [x] Sign-in through GitHub and Google records `sign_in`; a not-verified allowed email records `sign_in_refused`; a non-allowed email records nothing
+- [x] Sign-out records `sign_out`
+- [x] Two users each see only their own entries; paging returns each entry once, newest first
+- [x] A removed email is refused by `GET /api/activity`
+- [x] The cron deletes entries older than 90 days; a failed insert doesn't fail the action
+- [x] The migration applies from empty and on top of v0.1.0's schema

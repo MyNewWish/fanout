@@ -7,7 +7,9 @@
  * before the Worker runs, with the same security headers (see web's `_headers`).
  */
 import { Hono } from "hono";
+import { attachActor, deleteOldActivity } from "./activity/activity-log";
 import { accountRoutes } from "./api/account-routes";
+import { activityRoutes } from "./api/activity-routes";
 import { budgetRoutes } from "./api/budget-routes";
 import { connectCallbackRoutes } from "./api/connect-callback-routes";
 import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
@@ -65,6 +67,7 @@ app.route("/api", publicRoutes);
 /** Every route below needs a signed-in user. */
 const signedIn = new Hono<AppEnv>();
 signedIn.use(requireSession());
+signedIn.use(attachActor());
 signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
 signedIn.route("/providers", providerRoutes);
 signedIn.route("/accounts", accountRoutes);
@@ -73,6 +76,7 @@ signedIn.route("/settings", settingsRoutes);
 signedIn.route("/media", mediaApiRoutes);
 signedIn.route("/notifications", notificationRoutes);
 signedIn.route("/budgets", budgetRoutes);
+signedIn.route("/activity", activityRoutes);
 signedIn.route("/", mcpClientRoutes);
 app.route("/api", signedIn);
 
@@ -95,6 +99,7 @@ export default {
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);
+    await deleteOldActivity(env.DB, now);
     await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     await keepLoginsAlive(env, now);

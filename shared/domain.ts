@@ -23,6 +23,8 @@ export type MediaId = Id<"MediaId">;
 export type NotificationId = Id<"NotificationId">;
 /** Identifies an MCP client that was authorised to use this instance. */
 export type McpClientId = Id<"McpClientId">;
+/** Identifies an Activity entry. */
+export type ActivityEntryId = Id<"ActivityEntryId">;
 
 /** Epoch milliseconds. */
 export type Millis = number;
