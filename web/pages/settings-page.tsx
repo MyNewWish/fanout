@@ -3,7 +3,7 @@
 
 /** Settings (design: Settings). */
 import { useState } from "react";
-import type { McpClient } from "../../shared/api";
+import { CLOUDFLARE_SECRETS_PATH, R2_FREE_STORAGE_GB, type McpClient } from "../../shared/api";
 import { callApi, readFormError, useApi } from "../api";
 import { formatAgo, formatDay, formatTime } from "../format";
 import { INPUT_CLASS } from "../components/field-input";
@@ -25,6 +25,7 @@ export function SettingsPage() {
       <PageTitle title="Settings" />
       <TimeZoneCard />
       <EmailCard />
+      <MediaStorageCard />
       <McpClientsCard />
       <Card>
         <h2 className="font-display text-lg font-bold">You</h2>
@@ -147,6 +148,36 @@ function McpClientsCard() {
 }
 
 /** Notification emails: on with who sends and receives and a test button, or off with how to turn it on. */
+/** Bytes as GB with two decimals. */
+function describeGb(bytes: number): string {
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+/** Stored Media against the limit, and how to raise it. */
+function MediaStorageCard() {
+  const { bootstrap } = useBootstrap();
+  const { usedBytes, limitBytes } = bootstrap.settings.mediaStorage;
+  const share = limitBytes > 0 ? usedBytes / limitBytes : 1;
+  const tone = share >= 1 ? "bad" : share >= 0.8 ? "warn" : "ok";
+  return (
+    <Card>
+      <div className="flex items-center gap-2.5">
+        <h2 id="media-storage" className="font-display text-lg font-bold">
+          Media storage
+        </h2>
+        <Pill tone={tone}>
+          {describeGb(usedBytes)} of {describeGb(limitBytes)}
+        </Pill>
+      </div>
+      <p className="m-0 text-sm leading-relaxed">
+        Uploads are refused once stored Media would pass the limit. Files are deleted as soon as every Delivery of their Post has
+        published, so space frees up by itself. To allow more, set the secret <Code>MEDIA_STORAGE_LIMIT_GB</Code> (in GB) under{" "}
+        <b>{CLOUDFLARE_SECRETS_PATH}</b>. R2 is free up to {R2_FREE_STORAGE_GB} GB per account and bills beyond that.
+      </p>
+    </Card>
+  );
+}
+
 function EmailCard() {
   const { bootstrap } = useBootstrap();
   const status = bootstrap.settings.email;

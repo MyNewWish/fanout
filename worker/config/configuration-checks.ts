@@ -5,9 +5,18 @@
  * Configuration checks: the one place every Worker variable, secret and binding is checked. Each
  * check turns the Env into configuration problems; a message names the variable and never its value.
  */
-import { CLOUDFLARE_SECRETS_PATH, MIN_ENCRYPTION_KEY_LENGTH, SIGN_IN_APPS, type ConfigurationProblem, type ConfigurationProblemCode } from "../../shared/api";
+import {
+  CLOUDFLARE_SECRETS_PATH,
+  DEFAULT_MEDIA_STORAGE_LIMIT_GB,
+  MIN_ENCRYPTION_KEY_LENGTH,
+  R2_FREE_STORAGE_GB,
+  SIGN_IN_APPS,
+  type ConfigurationProblem,
+  type ConfigurationProblemCode,
+} from "../../shared/api";
 import { findEncryptedSample } from "../accounts/encrypted-sample";
 import type { Env } from "../env";
+import { parseMediaStorageLimitGb } from "../media/storage-limit";
 import { checkKeyMatch } from "./key-check";
 
 /** Bindings the Worker can't run without, as named in wrangler.jsonc. */
@@ -127,13 +136,39 @@ const checkEmail: ConfigurationCheck = (env) => {
   return problems;
 };
 
+const checkMediaStorageLimit: ConfigurationCheck = (env) => {
+  if (env.MEDIA_STORAGE_LIMIT_GB === undefined || env.MEDIA_STORAGE_LIMIT_GB.trim() === "") return [];
+  const gb = parseMediaStorageLimitGb(env.MEDIA_STORAGE_LIMIT_GB);
+  if (gb === null) {
+    return [
+      buildWarning(
+        "media_storage_limit_invalid",
+        "MEDIA_STORAGE_LIMIT_GB",
+        `MEDIA_STORAGE_LIMIT_GB isn't a positive number, so the default of ${DEFAULT_MEDIA_STORAGE_LIMIT_GB} GB applies.`,
+        `${SECRETS_PAGE} and set MEDIA_STORAGE_LIMIT_GB to a number of GB, such as 5, or remove it.`,
+      ),
+    ];
+  }
+  if (gb > R2_FREE_STORAGE_GB) {
+    return [
+      buildWarning(
+        "media_storage_limit_above_free_tier",
+        "MEDIA_STORAGE_LIMIT_GB",
+        `MEDIA_STORAGE_LIMIT_GB is above R2's free ${R2_FREE_STORAGE_GB} GB, so storing that much may be billed: R2 keeps working past its free tier and charges for the extra.`,
+        `${SECRETS_PAGE} and set MEDIA_STORAGE_LIMIT_GB to ${R2_FREE_STORAGE_GB} or less, unless you mean to pay for more.`,
+      ),
+    ];
+  }
+  return [];
+};
+
 const checkBindings: ConfigurationCheck = (env) =>
   REQUIRED_BINDINGS.filter((name) => !env[name]).map((name) =>
     buildBlockingProblem("binding_missing", name, `The ${name} binding is missing, so Fanout can't run.`, `Restore the ${name} binding in wrangler.jsonc as in the repository's copy, and deploy again.`),
   );
 
 /** Every check, in the order problems are listed. Add a check here for each new variable or binding. */
-const CONFIGURATION_CHECKS: ConfigurationCheck[] = [checkBindings, checkAllowlist, checkEncryptionKey, checkKeyMatch, checkSignInApps, checkEmail];
+const CONFIGURATION_CHECKS: ConfigurationCheck[] = [checkBindings, checkAllowlist, checkEncryptionKey, checkKeyMatch, checkSignInApps, checkEmail, checkMediaStorageLimit];
 
 /** Every configuration problem with this Env. */
 export async function checkConfiguration(env: Env): Promise<ConfigurationProblem[]> {

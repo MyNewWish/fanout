@@ -10,6 +10,7 @@ import { listAccounts, toAccountSummary } from "../accounts/account-store";
 import { countUnreadNotifications } from "../notifications/notification-store";
 import { readSetting, recordInstanceUrl } from "../settings";
 import { listProviderSummaries } from "./provider-routes";
+import { readMediaStorage } from "../media/storage-limit";
 
 /** The default time zone until the user picks one. */
 const DEFAULT_TIMEZONE = "UTC";
@@ -26,7 +27,7 @@ export function readEmailStatus(env: Env): EmailStatus {
 
 /** The instance-wide settings. */
 export async function readSettings(env: Env): Promise<Settings> {
-  return { timezone: (await readSetting(env.DB, "timezone")) ?? DEFAULT_TIMEZONE, email: readEmailStatus(env) };
+  return { timezone: (await readSetting(env.DB, "timezone")) ?? DEFAULT_TIMEZONE, email: readEmailStatus(env), mediaStorage: await readMediaStorage(env) };
 }
 
 /** Builds the bootstrap for a signed-in user. */

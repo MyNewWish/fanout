@@ -22,3 +22,7 @@
 # Every variable is explained in the README's Configuration section.
 # EMAIL_FROM="alerts@your-domain.example"
 # NOTIFY_EMAILS="you@example.com"
+
+# Optional: how much stored Media Fanout accepts, in GB (default 1). R2 is free up to 10 GB per account
+# and bills beyond that, so raise it once you've tried Fanout out.
+# MEDIA_STORAGE_LIMIT_GB="1"

@@ -191,6 +191,23 @@ describe("the tools", () => {
     expect(result.value).toMatchObject({ needsBrowser: true, url: `${ORIGIN}/accounts` });
   });
 
+  it("tells the agent when media storage is full, both when asking for an upload URL and when using one", async () => {
+    const client = await connectMcp((await authorizeClient()).accessToken);
+    const bytes = new Uint8Array(2048).fill(1);
+    const issued = (await callTool<{ uploadUrl: string; headers: Record<string, string> }>(client, "create_media_upload", { filename: "loaf.png", contentType: "image/png", sizeBytes: bytes.length })).value as {
+      uploadUrl: string;
+      headers: Record<string, string>;
+    };
+    world.env.MEDIA_STORAGE_LIMIT_GB = "0.000001";
+
+    const refused = await callTool(client, "create_media_upload", { filename: "loaf.png", contentType: "image/png", sizeBytes: bytes.length });
+    const put = await worker.fetch(new Request(issued.uploadUrl, { method: "PUT", headers: issued.headers, body: bytes }), world.env, createFakeContext());
+
+    expect(refused.isError).toBe(true);
+    expect(refused.value).toContain("storage is full");
+    expect(put.status).toBe(400);
+  });
+
   it("uploads media through a single-use URL and posts it", async () => {
     const client = await connectMcp((await authorizeClient()).accessToken);
     const bytes = new Uint8Array(2048).fill(1);
