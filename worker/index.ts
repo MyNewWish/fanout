@@ -22,6 +22,7 @@ import { keepLoginsAlive } from "./accounts/token-refresh";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
+import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
 import type { AppEnv } from "./http/app-env";
@@ -42,6 +43,8 @@ const app = new Hono<AppEnv>();
 
 app.use(addSecurityHeaders());
 app.use(async (c, next) => {
+  // Without D1 there's nothing to migrate; the setup page names the missing binding.
+  if (!c.env.DB) return next();
   try {
     await ensureMigrated(c.env.DB);
   } catch (error) {
@@ -91,6 +94,9 @@ export default {
     return findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
   },
   async scheduled(_controller, env) {
+    const problems = await checkConfiguration(env);
+    logConfigurationProblems(problems, { isEveryRun: true });
+    if (problems.some((problem) => problem.variable === "DB")) return;
     await ensureMigrated(env.DB);
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);

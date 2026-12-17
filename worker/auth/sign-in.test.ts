@@ -29,7 +29,7 @@ describe("the public setup page", () => {
     expect(await response.json()).toEqual({
       isSignInConfigured: false,
       signInProviders: [],
-      missingSecrets: [],
+      configurationProblems: [expect.objectContaining({ variable: "AUTH_GITHUB_* or AUTH_GOOGLE_*", severity: "blocking" })],
       callbackUrls: { github: `${ORIGIN}/auth/github/callback`, google: `${ORIGIN}/auth/google/callback` },
     } satisfies SetupState);
   });
@@ -47,7 +47,7 @@ describe("the public setup page", () => {
     const setup = await worker.fetch(request("/api/setup"), env, createFakeContext());
     const start = await worker.fetch(request("/auth/github/start"), env, createFakeContext());
 
-    expect(await setup.json()).toMatchObject({ isSignInConfigured: false, missingSecrets: ["ALLOWED_EMAILS"] });
+    expect(await setup.json()).toMatchObject({ isSignInConfigured: false, configurationProblems: [{ variable: "ALLOWED_EMAILS", severity: "blocking" }] });
     expect(start.headers.get("location")).toBe("/");
     expect(network.requests).toEqual([]);
   });

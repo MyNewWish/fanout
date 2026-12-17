@@ -177,6 +177,8 @@ export interface Bootstrap {
   providers: ProviderSummary[];
   accounts: AccountSummary[];
   unreadNotificationCount: number;
+  /** Every configuration problem, warnings included; only signed-in users see these. */
+  configurationProblems: ConfigurationProblem[];
 }
 
 /** What a caller sends to create a Post; also the fields a change may send. */
@@ -202,14 +204,30 @@ export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
 /** Whether sign-in works yet; before it does, only the public setup page is shown. */
 export interface SetupState {
-  /** True when a sign-in app is set and ALLOWED_EMAILS and ENCRYPTION_KEY exist. */
+  /** True when there are no blocking configuration problems. */
   isSignInConfigured: boolean;
   /** Sign-in apps whose id and secret are both set. */
   signInProviders: SignInProvider[];
-  /** Required secrets that are not set yet, by name. */
-  missingSecrets: ("ALLOWED_EMAILS" | "ENCRYPTION_KEY")[];
+  /** Blocking configuration problems only; empty once sign-in works, so a working instance reveals nothing. */
+  configurationProblems: ConfigurationProblem[];
   /** Callback URLs to register with GitHub and Google. */
   callbackUrls: { github: string; google: string };
+}
+
+/** How bad a configuration problem is: blocking stops sign-in, a warning leaves Fanout running. */
+export const CONFIGURATION_PROBLEM_SEVERITIES = ["blocking", "warning"] as const;
+/** One of CONFIGURATION_PROBLEM_SEVERITIES. */
+export type ConfigurationProblemSeverity = (typeof CONFIGURATION_PROBLEM_SEVERITIES)[number];
+
+/** A Worker variable, secret or binding that is missing or wrong. Never includes the value. */
+export interface ConfigurationProblem {
+  /** The variable's or binding's name. */
+  variable: string;
+  severity: ConfigurationProblemSeverity;
+  /** What's wrong, in plain words. */
+  message: string;
+  /** What to do about it. */
+  fix: string;
 }
 
 /** The signed-in user, if any. */

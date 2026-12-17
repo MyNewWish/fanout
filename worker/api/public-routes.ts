@@ -11,7 +11,7 @@ import type { AppEnv } from "../http/app-env";
 /** The public /api routes. */
 export const publicRoutes = new Hono<AppEnv>();
 
-publicRoutes.get("/setup", (c) => c.json(readSetupState(c.env, new URL(c.req.url).origin)));
+publicRoutes.get("/setup", async (c) => c.json(await readSetupState(c.env, new URL(c.req.url).origin)));
 
 publicRoutes.get("/session", async (c) => {
   const email = await readSessionEmail(c);

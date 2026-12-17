@@ -22,30 +22,24 @@ export function SetupPage({ setup }: { setup: SetupState }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone="ok">✓ Deployed</Pill>
-          {setup.missingSecrets.length === 0 ? (
-            <Pill tone="ok">✓ ALLOWED_EMAILS and ENCRYPTION_KEY set</Pill>
-          ) : (
-            setup.missingSecrets.map((name) => (
-              <Pill key={name} tone="warn">
-                {name} missing
-              </Pill>
-            ))
-          )}
           <Pill tone={hasApp ? "ok" : "warn"}>{hasApp ? "✓ Sign-in app set" : "Sign-in app missing"}</Pill>
         </div>
 
-        {setup.missingSecrets.length > 0 ? (
+        {setup.configurationProblems.length > 0 ? (
           <Card>
-            <h2 className="font-display text-xl font-bold">First: the required secrets</h2>
-            <p className="text-[15px] leading-relaxed">
-              Run <Code>npm run setup</Code> again, or in the <a href="https://dash.cloudflare.com">Cloudflare dashboard</a> open{" "}
-              <b>Workers &amp; Pages › fanout › Settings › Variables and Secrets</b> and add {setup.missingSecrets.map((n, i) => (
-                <span key={n}>
-                  {i > 0 ? " and " : ""}
-                  <Code>{n}</Code>
-                </span>
+            <h2 className="font-display text-xl font-bold">What to fix</h2>
+            <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
+              {setup.configurationProblems.map((problem) => (
+                <li key={`${problem.variable} ${problem.message}`} className="flex flex-col gap-1">
+                  <span>
+                    <Code>{problem.variable}</Code> {problem.message}
+                  </span>
+                  <span className="text-muted">{problem.fix}</span>
+                </li>
               ))}
-              . <Code>ALLOWED_EMAILS</Code> lists who may sign in, separated by commas; <Code>ENCRYPTION_KEY</Code> is a long random string.
+            </ul>
+            <p className="text-muted text-sm leading-relaxed">
+              You can also run <Code>npm run setup</Code> again. <Code>ALLOWED_EMAILS</Code> lists who may sign in, separated by commas.
             </p>
           </Card>
         ) : null}

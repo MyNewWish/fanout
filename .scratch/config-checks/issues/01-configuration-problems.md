@@ -6,9 +6,9 @@ Spec: `../spec.md` (sections "Configuration check module", "Where problems are s
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each bad value in the spec's table yields its problem, named by variable, with no part of the value in it
-- [ ] A weak key is blocking on a fresh instance and a warning once an Account exists
-- [ ] Unsigned visitors to a working instance see no warnings; signed-in users do
-- [ ] Each problem is logged once per isolate and on every cron run
+- [x] Each bad value in the spec's table yields its problem, named by variable, with no part of the value in it
+- [x] A weak key is blocking on a fresh instance and a warning once an Account exists
+- [x] Unsigned visitors to a working instance see no warnings; signed-in users do
+- [x] Each problem is logged once per isolate and on every cron run

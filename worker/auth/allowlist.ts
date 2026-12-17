@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 import type { SetupState, SignInProvider } from "../../shared/api";
+import { readConfigurationProblems } from "../config/configuration-checks";
 import type { Env } from "../env";
 
 /** A comma-separated list of emails, trimmed and lower case. */
@@ -25,16 +26,13 @@ export function listSignInProviders(env: Env): SignInProvider[] {
   return providers;
 }
 
-/** Whether anyone can sign in yet, and what is missing if not. */
-export function readSetupState(env: Env, origin: string): SetupState {
-  const missingSecrets: SetupState["missingSecrets"] = [];
-  if (parseEmailList(env.ALLOWED_EMAILS).length === 0) missingSecrets.push("ALLOWED_EMAILS");
-  if (!env.ENCRYPTION_KEY) missingSecrets.push("ENCRYPTION_KEY");
-  const signInProviders = listSignInProviders(env);
+/** Whether anyone can sign in yet, and the blocking problems if not. */
+export async function readSetupState(env: Env, origin: string): Promise<SetupState> {
+  const blockingProblems = (await readConfigurationProblems(env)).filter((problem) => problem.severity === "blocking");
   return {
-    isSignInConfigured: signInProviders.length > 0 && missingSecrets.length === 0,
-    signInProviders,
-    missingSecrets,
+    isSignInConfigured: blockingProblems.length === 0,
+    signInProviders: listSignInProviders(env),
+    configurationProblems: blockingProblems,
     callbackUrls: { github: `${origin}/auth/github/callback`, google: `${origin}/auth/google/callback` },
   };
 }
