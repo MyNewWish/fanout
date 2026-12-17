@@ -2,8 +2,14 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 import { describe, expect, it, vi } from "vitest";
-import { createMigrationRunner } from "./db/migrate";
-import { MIGRATIONS } from "./db/migration-list";
+import initialSql from "../migrations/0001_initial.sql";
+import signInSql from "../migrations/0002_sign_in.sql";
+import accountsSql from "../migrations/0003_accounts.sql";
+import postsSql from "../migrations/0004_posts.sql";
+import mediaSql from "../migrations/0005_media.sql";
+import retriesSql from "../migrations/0006_retries.sql";
+import budgetsSql from "../migrations/0007_budgets.sql";
+import mcpSql from "../migrations/0008_mcp.sql";
 import { createFakeContext, createFakeEnv, type FakeD1 } from "./testing/fake-env";
 
 /** A fresh copy of the Worker module, as a new isolate would load it after a deploy. */
@@ -24,6 +30,27 @@ function readTableNames(db: FakeD1): string[] {
   return db
     .rows<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .map((r) => r.name);
+}
+
+/** v0.1.0's migration files, as it shipped them. */
+const V0_1_0_MIGRATIONS: [string, string][] = [
+  ["0001_initial.sql", initialSql],
+  ["0002_sign_in.sql", signInSql],
+  ["0003_accounts.sql", accountsSql],
+  ["0004_posts.sql", postsSql],
+  ["0005_media.sql", mediaSql],
+  ["0006_retries.sql", retriesSql],
+  ["0007_budgets.sql", budgetsSql],
+  ["0008_mcp.sql", mcpSql],
+];
+
+/** Sets up the database as an earlier release left it: its migration files applied and recorded, as wrangler would. */
+function seedReleasedSchema(db: FakeD1, migrations: [string, string][]): void {
+  db.sqlite.exec("CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)");
+  for (const [name, sql] of migrations) {
+    db.sqlite.exec(sql);
+    db.sqlite.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(name);
+  }
 }
 
 describe("the Worker", () => {
@@ -53,8 +80,7 @@ describe("the Worker", () => {
   it("brings a v0.1.0 database up to date, adding the activity table", async () => {
     const worker = await loadWorker();
     const env = createFakeEnv();
-    // v0.1.0 shipped migrations 1 to 8.
-    await createMigrationRunner(env.DB, MIGRATIONS.filter((m) => m.version <= 8)).apply();
+    seedReleasedSchema(env.DB, V0_1_0_MIGRATIONS);
 
     const response = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
