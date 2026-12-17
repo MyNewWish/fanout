@@ -14,6 +14,8 @@ export interface NotificationBatch {
   items: Notification[];
   /** For links back to posts and accounts. */
   instanceUrl: string;
+  /** The text of each Post the items are about, by Post id. */
+  postTextById: Record<string, string>;
 }
 
 /** Sends Notifications outside the dashboard. */

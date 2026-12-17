@@ -31,6 +31,8 @@ import { addSecurityHeaders } from "./http/security-headers";
 import { authorizeRoutes, mcpClientRoutes } from "./mcp/authorize-routes";
 import { mcpApiHandler } from "./mcp/mcp-handler";
 import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
+import { createEmailNotifier } from "./notifications/email-notifier";
+import { sendNotificationEmails } from "./notifications/send-notifications";
 import { findOAuthServer } from "./mcp/oauth-server";
 
 export { AccountObject } from "./scheduler/account-object";
@@ -96,5 +98,7 @@ export default {
     await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     await keepLoginsAlive(env, now);
+    // Last, so alerts raised by this run's renewals are counted.
+    await sendNotificationEmails(env, createEmailNotifier(env), now);
   },
 } satisfies ExportedHandler<Env>;

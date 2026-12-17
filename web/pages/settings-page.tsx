@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** Settings (design: Settings). Email arrives with ticket 21. */
+/** Settings (design: Settings). */
 import { useState } from "react";
 import type { McpClient } from "../../shared/api";
 import { callApi, readFormError, useApi } from "../api";
-import { formatAgo, formatDay } from "../format";
+import { formatAgo, formatDay, formatTime } from "../format";
 import { INPUT_CLASS } from "../components/field-input";
-import { buttonClass, Card, Code, Notice, PageTitle } from "../components/ui";
+import { buttonClass, Card, Code, Notice, PageTitle, Pill } from "../components/ui";
 import { formatZoneOffset } from "../../shared/wall-time";
 import { useBootstrap } from "../session";
 
@@ -24,6 +24,7 @@ export function SettingsPage() {
     <div className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-6 pt-8 pb-14">
       <PageTitle title="Settings" />
       <TimeZoneCard />
+      <EmailCard />
       <McpClientsCard />
       <Card>
         <h2 className="font-display text-lg font-bold">You</h2>
@@ -141,6 +142,86 @@ function McpClientsCard() {
           {error}
         </Notice>
       ) : null}
+    </Card>
+  );
+}
+
+/** Email alerts: on with who sends and receives and a test button, or off with how to turn it on. */
+function EmailCard() {
+  const { bootstrap } = useBootstrap();
+  const status = bootstrap.settings.email;
+  const [result, setResult] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
+  async function sendTest() {
+    setIsSending(true);
+    setResult(null);
+    try {
+      await callApi("POST /api/settings/test-email");
+      setResult({ tone: "ok", text: `Sent at ${formatTime(Date.now(), bootstrap.settings.timezone)}. Check your inbox.` });
+    } catch (caught) {
+      setResult({ tone: "bad", text: readFormError(caught).message });
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  return (
+    <Card>
+      <div className="flex items-center gap-2.5">
+        <h2 id="email" className="font-display text-lg font-bold">
+          Email alerts
+        </h2>
+        <Pill tone={status.isConfigured ? "ok" : "plain"}>{status.isConfigured ? "On" : "Off"}</Pill>
+      </div>
+      {status.isConfigured ? (
+        <>
+          <p className="m-0 text-sm">
+            Fanout emails you when a delivery fails after 3 tries, when an account needs reconnecting, and 7 days before a login expires. Alerts within 10 minutes come as one email.
+          </p>
+          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted">From</dt>
+            <dd className="m-0">{status.from}</dd>
+            <dt className="text-muted">To</dt>
+            <dd className="m-0">{status.recipients.join(", ")}</dd>
+          </dl>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={buttonClass()} disabled={isSending} onClick={() => void sendTest()}>
+              Send a test email
+            </button>
+            {result?.tone === "ok" ? (
+              <span role="status" className="text-muted text-sm">
+                {result.text}
+              </span>
+            ) : null}
+          </div>
+          {result?.tone === "bad" ? (
+            <Notice tone="bad" role="alert">
+              {result.text}
+            </Notice>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p className="m-0 text-sm">
+            Email is off, so failures only show here and on the bell. To turn it on you need a domain on Cloudflare with Email Service, and only addresses you've verified there can receive alerts.
+          </p>
+          <ol className="m-0 flex flex-col gap-1 pl-5 text-sm">
+            <li>
+              Onboard your domain in <b>Email Service</b> and verify each address that should get alerts.
+            </li>
+            <li>
+              Add the <Code>EMAIL</Code> binding to the Worker.
+            </li>
+            <li>
+              Set the secrets <Code>EMAIL_FROM</Code> and <Code>NOTIFY_EMAILS</Code>, then redeploy.
+            </li>
+          </ol>
+          <a className="text-accent text-sm font-semibold" href="https://developers.cloudflare.com/email-service/" target="_blank" rel="noreferrer">
+            Cloudflare Email Service guide ↗
+          </a>
+        </>
+      )}
     </Card>
   );
 }
