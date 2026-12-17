@@ -9,6 +9,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type { ProviderDetail } from "../../shared/api";
 import type { FieldValues, GuideStep } from "../../shared/provider-data";
+import { describeLimits } from "../../shared/provider-limits";
 import { callApi, readFormError, useApi, type FormError } from "../api";
 import { BackLinkPage } from "../components/back-link-page";
 import { FieldInput } from "../components/field-input";
@@ -253,14 +254,6 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
 }
 
 /** Describes a window length in words. */
-function describeWindow(windowMs: number): string {
-  if (windowMs === 86_400_000) return "a day";
-  if (windowMs === 3_600_000) return "an hour";
-  if (windowMs % 86_400_000 === 0) return `${windowMs / 86_400_000} days`;
-  if (windowMs % 3_600_000 === 0) return `${windowMs / 3_600_000} hours`;
-  return `${Math.round(windowMs / 60_000)} minutes`;
-}
-
 function LimitsAside({ detail }: { detail: ProviderDetail }) {
   const { content } = detail;
   return (
@@ -268,20 +261,9 @@ function LimitsAside({ detail }: { detail: ProviderDetail }) {
       <div className="bg-panel border-line flex flex-col gap-2 rounded-[14px] border p-4.5">
         <h3 className="font-display text-base font-bold">Limits to know</h3>
         <ul className="text-muted m-0 flex flex-col gap-1.5 pl-4.5">
-          <li>Up to {content.maxChars.toLocaleString()} characters a post.</li>
-          {content.images.maxCount > 0 ? (
-            <li>
-              Up to {content.images.maxCount} images{content.images.maxBytes ? `, ${content.images.maxBytes / 1_000_000} MB each` : ""}.
-            </li>
-          ) : null}
-          {content.videos.maxCount > 0 ? <li>One video{content.videos.maxDurationMs ? `, up to ${Math.round(content.videos.maxDurationMs / 60_000)} minutes` : ""}.</li> : null}
-          {detail.rateLimits.map((limit) => (
-            <li key={`${limit.action}-${limit.windowMs}`}>
-              {limit.limit.toLocaleString()} {limit.action === "post" ? "posts" : `${limit.action} calls`} {describeWindow(limit.windowMs)}
-              {limit.scope === "account" ? " per account" : " for your app"}.
-            </li>
+          {describeLimits(content, detail.rateLimits).map((line) => (
+            <li key={line}>{line}</li>
           ))}
-          <li>Fanout waits rather than go over, and tells you why.</li>
         </ul>
       </div>
       {detail.guide.testModeNotes.length > 0 ? (

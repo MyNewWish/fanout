@@ -17,6 +17,10 @@ npm run setup
 
 `npm run setup` logs you in to Cloudflare, asks which email addresses may sign in, deploys, and saves the secrets. It creates a D1 database, an R2 bucket and a KV namespace on your account. Run it again any time; it never replaces your encryption key.
 
+## Providers
+
+Each network needs its own developer app, which you create once. The dashboard's **Providers** page walks you through it with your URLs filled in. The same steps are in [docs/providers](docs/providers/README.md).
+
 ## Develop
 
 ```sh
@@ -32,12 +36,13 @@ npm run check                    # typecheck, tests, build and a dry-run bundle,
 | `shared/` | Types and constants both sides use |
 | `migrations/` | Database migrations, applied by the Worker on the first request after a deploy |
 | `scripts/` | The guided setup |
+| `docs/providers/` | Provider setup guides, generated from each Provider's guide data by `npm run docs` |
 
 Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) before changing code. Every source file starts with the license header in section 8 of the standards.
 
 ## Contributing
 
-Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. Contributions are accepted under the same AGPL-3.0 license.
+Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. The Provider docs are generated: after changing a Provider's guide, run `npm run docs`, or the tests fail. Contributions are accepted under the same AGPL-3.0 license.
 
 ## License
 

@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.shared.json && tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run --typecheck",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && wrangler deploy --dry-run --outdir .out",
-    "lint": "node scripts/license-header.mjs"
+    "lint": "node scripts/license-header.mjs",
+    "docs": "UPDATE_DOCS=1 vitest run worker/docs"
   },
   "cloudflare": {
     "bindings": {
