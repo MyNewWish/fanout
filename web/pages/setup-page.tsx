@@ -1,10 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). */
+/** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). Its wording matches the README's Configuration table. */
+import { useState } from "react";
 import type { SetupState } from "../../shared/api";
 import { Footer } from "../components/footer";
 import { Card, Code, CopyField, Logo, Pill } from "../components/ui";
+
+/** A new ENCRYPTION_KEY made in the browser: 32 random bytes as base64, like `npm run generate-key`. Never sent to the Worker. */
+function generateKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** Offers a freshly generated ENCRYPTION_KEY to copy into the Cloudflare dashboard. */
+function EncryptionKeyCard() {
+  const [key] = useState(generateKey);
+  return (
+    <Card>
+      <h2 className="font-display text-xl font-bold">A strong ENCRYPTION_KEY</h2>
+      <p className="text-[15px] leading-relaxed">
+        This key was just made in your browser and isn't sent anywhere. Copy it, then in the Cloudflare dashboard, under{" "}
+        <b>Workers &amp; Pages › fanout › Settings › Variables and Secrets</b>, save it as the secret <Code>ENCRYPTION_KEY</Code> and
+        reload this page. It needs at least 32 characters; <Code>npm run generate-key</Code> makes one too.
+      </p>
+      <CopyField value={key} />
+      <p className="text-muted text-sm leading-relaxed">
+        Keep a copy somewhere safe. The key protects every saved login and Provider App secret: changing it later means reconnecting each
+        Account and saving each Provider App again.
+      </p>
+    </Card>
+  );
+}
 
 /** Shows what is missing and how to create a sign-in app. */
 export function SetupPage({ setup }: { setup: SetupState }) {
@@ -43,6 +70,8 @@ export function SetupPage({ setup }: { setup: SetupState }) {
             </p>
           </Card>
         ) : null}
+
+        {setup.needsEncryptionKey ? <EncryptionKeyCard /> : null}
 
         <Card>
           <div className="flex flex-wrap items-baseline justify-between gap-3">

@@ -74,6 +74,7 @@ describe("a changed ENCRYPTION_KEY", () => {
     expect(setup.isSignInConfigured).toBe(false);
     expect(setup.configurationProblems).toEqual([expect.objectContaining({ variable: "ENCRYPTION_KEY", severity: "blocking" })]);
     expect(setup.configurationProblems[0]?.fix).toMatch(/previous ENCRYPTION_KEY back/);
+    expect(setup.needsEncryptionKey).toBe(false);
     expect(JSON.stringify(setup)).not.toContain(OTHER_KEY);
   });
 

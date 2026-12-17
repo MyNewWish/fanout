@@ -175,6 +175,17 @@ describe("a weak ENCRYPTION_KEY", () => {
     expect(setup.configurationProblems).toEqual([expect.objectContaining({ variable: "ENCRYPTION_KEY", severity: "blocking" })]);
   });
 
+  it("asks the setup page to offer a new key when the key is missing or weak on a fresh instance", async () => {
+    const env = createWorkingEnv();
+    expect((await readSetup(env)).needsEncryptionKey).toBe(false);
+
+    env.ENCRYPTION_KEY = "short-key";
+    expect((await readSetup(env)).needsEncryptionKey).toBe(true);
+
+    env.ENCRYPTION_KEY = "";
+    expect((await readSetup(env)).needsEncryptionKey).toBe(true);
+  });
+
   it("is only a warning once an Account exists, so the owner chooses when to change it", async () => {
     const env = createWorkingEnv();
     env.ENCRYPTION_KEY = "short-key";

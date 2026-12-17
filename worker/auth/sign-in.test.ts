@@ -30,6 +30,7 @@ describe("the public setup page", () => {
       isSignInConfigured: false,
       signInProviders: [],
       configurationProblems: [expect.objectContaining({ variable: "AUTH_GITHUB_* or AUTH_GOOGLE_*", severity: "blocking" })],
+      needsEncryptionKey: false,
       callbackUrls: { github: `${ORIGIN}/auth/github/callback`, google: `${ORIGIN}/auth/google/callback` },
     } satisfies SetupState);
   });
