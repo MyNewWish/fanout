@@ -29,6 +29,7 @@ function toProviderSummary(provider: AnyProvider, accountCount: number, isAppSav
     accountCount,
     content: provider.content,
     optionsSchema: toOptionsJsonSchema(provider),
+    hasComposerHints: provider.loadComposerHints !== undefined,
     setupUrl: `/providers/${provider.id}`,
   };
 }

@@ -95,6 +95,8 @@ export interface ProviderSummary {
   content: ContentLimits;
   /** The Provider's options as JSON Schema, for generating the composer's fields. */
   optionsSchema: JsonObject;
+  /** True when the composer must load each Account's hints before posting (TikTok's creator info). */
+  hasComposerHints: boolean;
   /** Dashboard page that sets the Provider up and connects Accounts. */
   setupUrl: string;
 }

@@ -2,17 +2,18 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** Writing a Post once for several Accounts, and editing drafts and scheduled Posts (design: Composer). */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { AccountSummary, PostDetail, ProviderSummary } from "../../shared/api";
 import { findMediaProblems } from "../../shared/check-media";
 import { countText } from "../../shared/count-text";
 import { MEDIA_TYPES, type AccountId, type BudgetCheck, type JsonObject, type Media, type MediaId, type PostId, type ProviderId, type Schedule } from "../../shared/domain";
+import type { ComposerHints } from "../../shared/provider-data";
 import { fromWallTime, toWallTime } from "../../shared/wall-time";
 import { callApi, readFormError, useApi, type FormError } from "../api";
 import { INPUT_CLASS } from "../components/field-input";
 import { MediaTile } from "../components/media-tile";
-import { listOptions, ProviderOptionsCard } from "../components/provider-options";
+import { listMissingOptions, listOptions, mergeHints, ProviderOptionsCard } from "../components/provider-options";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { formatWhen } from "../format";
@@ -79,6 +80,17 @@ function Composer({ existing }: { existing: PostDetail | null }) {
   const overLimit = chosenProviders.filter((p) => countText(text, p.content.charCount) > p.content.maxChars);
   const mediaProblems = chosenProviders.flatMap((p) => findMediaProblems(p.name, p.content, media));
   const scheduledAt = fromWallTime(wallTime, timezone);
+  const hintsByProvider = useComposerHints(accounts, providers, selectedIds);
+  const hintProblems = chosenProviders.flatMap((p) => {
+    const state = hintsByProvider.get(p.id);
+    if (!state) return [];
+    if (state.error) return [state.error];
+    if (state.isLoading) return [`Loading the ${p.name} account's settings…`];
+    const maxMs = state.hints?.maxVideoDurationMs;
+    const tooLong = maxMs ? media.find((m) => m.kind === "video" && m.durationMs !== null && m.durationMs > maxMs) : undefined;
+    return tooLong ? [`This ${p.name} account takes videos up to ${formatDuration(maxMs!)}; ${tooLong.filename} is longer.`] : [];
+  });
+  const missingOptions = chosenProviders.flatMap((p) => listMissingOptions(p.optionsSchema, optionsByProvider[p.id] ?? {}).map((title) => `${p.name}: choose “${title}”.`));
   const optionFields = chosenProviders.flatMap((p) => listOptions(p.optionsSchema).map(([key]) => `optionsByProvider.${p.id}.${key}`));
 
   function toggle(id: string) {
@@ -131,6 +143,10 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           ? "Write something or attach a file."
           : mediaProblems.length
             ? mediaProblems[0]!
+            : hintProblems.length
+            ? hintProblems[0]!
+            : missingOptions.length
+            ? missingOptions[0]!
             : overLimit.length
             ? `Too long for ${overLimit.map((p) => p.name).join(" and ")}.`
             : when === "later" && scheduledAt === null
@@ -197,6 +213,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
             provider={provider}
             accountLabels={accounts.filter((a) => a.providerId === provider.id && selectedIds.includes(a.id)).map((a) => a.label)}
             values={optionsByProvider[provider.id] ?? {}}
+            hints={hintsByProvider.get(provider.id)?.hints ?? null}
             errorField={error?.field ?? null}
             errorMessage={error?.message ?? null}
             onChange={(values) => setOptionsByProvider((all) => ({ ...all, [provider.id]: values }))}
@@ -256,6 +273,38 @@ function Composer({ existing }: { existing: PostDetail | null }) {
       </aside>
     </form>
   );
+}
+
+/** Hints for one Provider's chosen Accounts: loading, failed, or merged. */
+interface ProviderHintsState {
+  isLoading: boolean;
+  error: string | null;
+  hints: ComposerHints | null;
+}
+
+/** Loads composer hints (once each) for the chosen Accounts of Providers that have them. */
+function useComposerHints(accounts: AccountSummary[], providers: ProviderSummary[], selectedIds: string[]): Map<string, ProviderHintsState> {
+  const [byAccount, setByAccount] = useState<Record<string, ComposerHints | { error: string }>>({});
+  const requested = useRef(new Set<string>());
+  const chosen = accounts.filter((a) => selectedIds.includes(a.id) && providers.some((p) => p.id === a.providerId && p.hasComposerHints));
+  useEffect(() => {
+    for (const account of chosen) {
+      if (requested.current.has(account.id)) continue;
+      requested.current.add(account.id);
+      callApi("GET /api/accounts/:accountId/composer-hints", { params: { accountId: account.id } }).then(
+        (hints) => setByAccount((all) => ({ ...all, [account.id]: hints })),
+        (caught: unknown) => setByAccount((all) => ({ ...all, [account.id]: { error: `${account.label}: ${readFormError(caught).message}` } })),
+      );
+    }
+  });
+  const result = new Map<string, ProviderHintsState>();
+  for (const providerId of new Set(chosen.map((a) => a.providerId))) {
+    const loaded = chosen.filter((a) => a.providerId === providerId).map((a) => byAccount[a.id]);
+    const failure = loaded.find((h): h is { error: string } => h !== undefined && "error" in h);
+    const hints = loaded.filter((h): h is ComposerHints => h !== undefined && !("error" in h));
+    result.set(providerId, { isLoading: loaded.includes(undefined), error: failure?.error ?? null, hints: mergeHints(hints) });
+  }
+  return result;
 }
 
 function FieldError({ message }: { message: string }) {
