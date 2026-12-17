@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Never posting twice on a network that can't be asked: LinkedIn through the Delivery's guarded calls (seam 1).
+// LinkedIn through the Delivery object (seam 1): guarded creates on a network that can't be asked, and resumed uploads.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, PostDetail } from "../../shared/api";
-import { createFakeLinkedIn, LINKEDIN_CREATE_POST } from "../testing/fake-linkedin";
+import type { Media } from "../../shared/domain";
+import { createFakeLinkedIn, LINKEDIN_API, LINKEDIN_CREATE_POST, LINKEDIN_PART_UPLOAD } from "../testing/fake-linkedin";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 
 const MINUTE_MS = 60_000;
@@ -37,8 +38,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function publishNow(): Promise<PostDetail> {
-  const { body } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye is back", accountIds: [member.id], schedule: { kind: "now" } });
+async function publishNow(mediaIds: string[] = []): Promise<PostDetail> {
+  const { body } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye is back", mediaIds, accountIds: [member.id], schedule: { kind: "now" } });
   return body;
 }
 
@@ -80,4 +81,20 @@ it("retries a create LinkedIn refused for now, and posts once", async () => {
 
   expect((await world.readPost(created.post.id)).deliveries[0]?.status).toBe("published");
   expect(fakeLinkedIn.posts).toHaveLength(1);
+});
+
+it("resumes an interrupted video upload on the automatic retry instead of starting over", async () => {
+  const sizeBytes = 9 * 1024 * 1024;
+  const { body: video } = await world.call<Media>("POST", "/api/media", new Uint8Array(sizeBytes), { "content-type": "video/mp4", "content-length": String(sizeBytes), "x-filename": "shaping.mp4" });
+  let partCount = 0;
+  world.network.on(LINKEDIN_PART_UPLOAD, (request) => (++partCount === 2 ? new Response("upstream unavailable", { status: 503 }) : fakeLinkedIn.routes[LINKEDIN_PART_UPLOAD]!(request)));
+  const created = await publishNow([video.id]);
+
+  await advanceTo(Date.now() + 10 * MINUTE_MS);
+  const initializeCount = world.network.requests.filter((r) => r.url.href === `${LINKEDIN_API}/rest/videos?action=initializeUpload`).length;
+
+  expect((await world.readPost(created.post.id)).deliveries[0]?.status).toBe("published");
+  expect(initializeCount).toBe(1);
+  // Three parts; the interrupted Step's are sent again (one before the failure, one that failed).
+  expect(partCount).toBe(5);
 });

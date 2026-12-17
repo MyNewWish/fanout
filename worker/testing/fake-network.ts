@@ -27,13 +27,15 @@ export interface FakeNetwork {
 
 /** The handler of a route whose `*` path segments match the request, as in "POST https://host/upload/{star}/append". */
 function findWildcardHandler(table: Map<string, FakeHandler>, route: string): FakeHandler | undefined {
-  const parts = route.split("/");
-  for (const [pattern, handler] of table) {
-    if (!pattern.includes("*")) continue;
-    const patternParts = pattern.split("/");
-    if (patternParts.length === parts.length && patternParts.every((part, index) => part === "*" || part === parts[index])) return handler;
-  }
+  for (const [pattern, handler] of table) if (pattern.includes("*") && matchesRoute(pattern, route)) return handler;
   return undefined;
+}
+
+/** Whether "METHOD https://host/path" matches a route, where `*` stands for one path segment. */
+export function matchesRoute(pattern: string, route: string): boolean {
+  const parts = route.split("/");
+  const patternParts = pattern.split("/");
+  return patternParts.length === parts.length && patternParts.every((part, index) => part === "*" || part === parts[index]);
 }
 
 /** Creates a fake network; an unknown route throws, so tests see every call the Worker makes. */

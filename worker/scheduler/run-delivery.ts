@@ -186,10 +186,12 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
       if (result.isRetryable && !result.needsReconnect && !isManual && policyDelayMs !== undefined) {
         // Longer if the network asked for it.
         const delayMs = Math.max(policyDelayMs, result.retryAfterMs ?? 0);
+        // The retry resumes from the last saved state (an upload continues where it stopped): Providers
+        // confirm what that state says before acting on it, as after a crash.
         await db.batch([
           db
             .prepare(
-              `UPDATE deliveries SET status = 'pending', error = ?, auto_retry_count = auto_retry_count + 1, run_at = ?, state = '{}', updated_at = ?
+              `UPDATE deliveries SET status = 'pending', error = ?, auto_retry_count = auto_retry_count + 1, run_at = ?, updated_at = ?
                WHERE id = ? AND status = 'running'`,
             )
             .bind(JSON.stringify(error), at + delayMs, at, deliveryId),

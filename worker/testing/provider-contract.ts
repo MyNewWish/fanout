@@ -11,7 +11,7 @@ import type { AccountRecord, JsonObject } from "../../shared/domain";
 import type { FieldValues } from "../../shared/provider-data";
 import { toOptionsJsonSchema, type AnyProvider, type MediaHandle, type StepContext, type StepResult } from "../provider";
 import { runStep } from "../scheduler/run-step";
-import { createFakeNetwork, type FakeHandler, type FakeNetwork } from "./fake-network";
+import { createFakeNetwork, type FakeHandler, type FakeNetwork, matchesRoute } from "./fake-network";
 
 /** Network answers, keyed "METHOD https://host/path". */
 export type Routes = Record<string, FakeHandler>;
@@ -65,7 +65,7 @@ function buildContext(fixture: ProviderContractInput, network: FakeNetwork): Ste
 
 /**
  * Runs Steps as the scheduler does: a wait hands its state to the next Step; an error ends the attempt.
- * A retryable error starts a new attempt from the state the last wait saved (as a crash would leave it).
+ * A retryable error starts a new attempt from the state the last wait saved, as the scheduler's automatic retry does.
  */
 async function publishUntilDone(
   provider: AnyProvider,
@@ -94,7 +94,7 @@ async function publishUntilDone(
 }
 
 function countRequests(network: FakeNetwork, route: string): number {
-  return network.requests.filter((r) => `${r.method} ${r.url.origin}${r.url.pathname}` === route).length;
+  return network.requests.filter((r) => matchesRoute(route, `${r.method} ${r.url.origin}${r.url.pathname}`)).length;
 }
 
 /** The checks every Provider must pass. */

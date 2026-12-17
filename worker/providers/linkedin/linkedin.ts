@@ -166,6 +166,8 @@ async function continueVideoUpload(ctx: StepContext, owner: string, video: Media
       isProcessing: false,
       checkCount: 0,
     };
+    // Saved before any part is sent, so a retry continues this upload rather than starting another.
+    return { afterMs: 0, upload };
   }
   if (!upload.isProcessing) {
     for (const part of upload.parts.slice(upload.etags.length, upload.etags.length + PARTS_PER_STEP)) {

@@ -166,7 +166,8 @@ async function continueChunkedUpload(ctx: StepContext, media: MediaHandle, curre
       },
       "X media upload",
     );
-    upload = { mediaId: readMediaId(started), nextSegment: 0, isProcessing: false, checkCount: 0 };
+    // Saved before any chunk is sent, so a retry continues this upload rather than starting another.
+    return { afterMs: 0, upload: { mediaId: readMediaId(started), nextSegment: 0, isProcessing: false, checkCount: 0 } };
   }
   if (upload.isProcessing) {
     const status = await callX(ctx.fetch, `${API}/media/upload?command=STATUS&media_id=${encodeURIComponent(upload.mediaId)}`, { headers }, "X media status");
