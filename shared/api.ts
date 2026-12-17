@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/**
+ * The internal JSON API between the Worker and the dashboard (same origin, session cookie), and the
+ * response shapes the MCP tools share with it. There is no public REST API.
+ *
+ * `ApiRoutes` maps "METHOD /path" to its params, query, body and response, so the dashboard's client
+ * and the Worker's handlers are checked against one table. Rules: CODING_STANDARDS.md section 4.
+ */
+import type {
+  Account,
+  AccountId,
+  BudgetCheck,
+  BudgetStatus,
+  Delivery,
+  DeliveryId,
+  JsonObject,
+  McpClientId,
+  Media,
+  MediaId,
+  Millis,
+  Notification,
+  NotificationId,
+  Post,
+  PostEvent,
+  PostId,
+  PostStatus,
+  ProviderId,
+  Schedule,
+} from "./domain";
+import type { ComposerHints, ContentLimits, Field, FieldValues, RateLimit, SetupGuide } from "./provider-data";
+
+// ---------- errors ----------
+
+/** Every error code the API and MCP tools return. */
+export const API_ERROR_CODES = [
+  "unauthenticated",
+  "forbidden",
+  "not_found",
+  "validation",
+  "conflict",
+  "rate_limited",
+  "provider_app_missing",
+  "needs_reconnect",
+  "media_deleted",
+  "internal",
+] as const;
+/** An error code. */
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+/** The HTTP status each error code is sent with. */
+export const API_ERROR_STATUS = {
+  unauthenticated: 401,
+  forbidden: 403,
+  not_found: 404,
+  validation: 400,
+  conflict: 409,
+  rate_limited: 429,
+  provider_app_missing: 409,
+  needs_reconnect: 409,
+  media_deleted: 409,
+  internal: 500,
+} as const satisfies Record<ApiErrorCode, number>;
+
+/** The body of every error response. */
+export interface ApiError {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    /** Dotted path of the offending input, e.g. "optionsByProvider.youtube.title"; null when not about one field. */
+    field: string | null;
+  };
+}
+
+/** Returned when the request can only succeed after the user does something in a browser. */
+export interface NeedsBrowser {
+  needsBrowser: true;
+  /** Dashboard page where the user can finish it. */
+  url: string;
+  message: string;
+}
+
+// ---------- shapes ----------
+
+/** One Provider in a list. */
+export interface ProviderSummary {
+  id: ProviderId;
+  name: string;
+  icon: string;
+  summary: string;
+  /** True once the Provider App's required fields are saved; always true when no app is needed. */
+  isAppConfigured: boolean;
+  accountCount: number;
+  content: ContentLimits;
+  /** Dashboard page that sets the Provider up and connects Accounts. */
+  setupUrl: string;
+}
+
+/** Everything the setup wizard and composer need about one Provider. */
+export interface ProviderDetail extends ProviderSummary {
+  guide: SetupGuide;
+  appFields: Field[];
+  /** Saved values of non-secret fields, so the form can show them. */
+  appValues: FieldValues;
+  /** Keys of secret fields that have a saved value; their values are never sent. */
+  savedSecretKeys: string[];
+  connectKind: "oauth" | "credentials";
+  credentialFields: Field[];
+  /** Where the network must redirect after sign-in; null for credential Providers. */
+  callbackUrl: string | null;
+  rateLimits: RateLimit[];
+  /** The Provider's options as JSON Schema, for generating the composer's fields. */
+  optionsSchema: JsonObject;
+}
+
+/** One Account in a list. */
+export interface AccountSummary extends Account {
+  /** Whole days until the Account must be reconnected; null when it refreshes itself. */
+  reconnectInDays: number | null;
+  budgets: BudgetStatus[];
+}
+
+/** One Post in a list. */
+export interface PostSummary extends Post {
+  deliveries: Pick<Delivery, "id" | "accountId" | "providerId" | "status" | "url">[];
+  thumbnailUrls: string[];
+}
+
+/** One Post with everything about it. Also what MCP post tools return. */
+export interface PostDetail {
+  post: Post;
+  deliveries: Delivery[];
+  media: Media[];
+  events: PostEvent[];
+}
+
+/** Whether optional email is switched on. */
+export interface EmailStatus {
+  /** False when the EMAIL binding or EMAIL_FROM is missing; email is then off. */
+  isConfigured: boolean;
+  from: string | null;
+  recipients: string[];
+}
+
+/** An MCP client the user authorised. */
+export interface McpClient {
+  id: McpClientId;
+  name: string;
+  /** The OAuth client_id: a Client ID Metadata Document URL or a registered id. */
+  oauthClientId: string;
+  authorizedByEmail: string;
+  createdAt: Millis;
+  lastUsedAt: Millis | null;
+}
+
+/** Instance-wide settings. */
+export interface Settings {
+  timezone: string;
+  email: EmailStatus;
+}
+
+/** Everything the dashboard loads on start. */
+export interface Bootstrap {
+  user: { email: string };
+  instanceUrl: string;
+  settings: Settings;
+  providers: ProviderSummary[];
+  accounts: AccountSummary[];
+  unreadNotificationCount: number;
+}
+
+/** What a caller sends to create a Post; also the fields a change may send. */
+export interface PostInput {
+  text: string;
+  textByProvider?: Partial<Record<ProviderId, string>>;
+  accountIds: AccountId[];
+  mediaIds?: MediaId[];
+  optionsByProvider?: Partial<Record<ProviderId, JsonObject>>;
+  schedule: Schedule;
+}
+
+/** A page of a list. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/** Whether sign-in works yet; before it does, only the public setup page is shown. */
+export interface SetupState {
+  isSignInConfigured: boolean;
+  /** Callback URLs to register with GitHub and Google. */
+  callbackUrls: { github: string; google: string };
+}
+
+/** The signed-in user, if any. */
+export interface Session {
+  isSignedIn: boolean;
+  email: string | null;
+}
+
+// ---------- routes ----------
+
+type Route<T extends { params?: object; query?: object; body?: unknown; res: unknown }> = T;
+/** 204 with no body. */
+type NoContent = null;
+/** The request body is the raw file bytes, not JSON. */
+type RawBytes = "raw_bytes";
+
+/** Every route of the internal API. */
+export interface ApiRoutes {
+  // public
+  "GET /api/setup": Route<{ res: SetupState }>;
+  "GET /api/session": Route<{ res: Session }>;
+  // GET /auth/:signInProvider/start and /auth/:signInProvider/callback are browser redirects, not JSON.
+  "POST /api/session/sign-out": Route<{ res: NoContent }>;
+
+  // signed in
+  "GET /api/bootstrap": Route<{ res: Bootstrap }>;
+  "GET /api/providers": Route<{ res: ProviderSummary[] }>;
+  "GET /api/providers/:providerId": Route<{ params: { providerId: ProviderId }; res: ProviderDetail }>;
+  "PUT /api/providers/:providerId/app": Route<{ params: { providerId: ProviderId }; body: { values: FieldValues }; res: ProviderDetail }>;
+  "DELETE /api/providers/:providerId/app": Route<{ params: { providerId: ProviderId }; res: NoContent }>;
+  /** OAuth Providers return a URL to send the browser to; credential Providers connect at once. Error: provider_app_missing. */
+  "POST /api/providers/:providerId/connect": Route<{
+    params: { providerId: ProviderId };
+    body: { values?: FieldValues; reconnectAccountId?: AccountId };
+    res: { redirectUrl: string } | { accounts: AccountSummary[] };
+  }>;
+
+  "GET /api/accounts": Route<{ res: AccountSummary[] }>;
+  "PATCH /api/accounts/:accountId": Route<{ params: { accountId: AccountId }; body: { label?: string }; res: AccountSummary }>;
+  "DELETE /api/accounts/:accountId": Route<{ params: { accountId: AccountId }; res: NoContent }>;
+  /** Read when the Account is picked in the composer. Error: needs_reconnect. */
+  "GET /api/accounts/:accountId/composer-hints": Route<{ params: { accountId: AccountId }; res: ComposerHints }>;
+
+  /** Whether Posts to these Accounts at this time fit their Budgets, so the composer can warn first. */
+  "POST /api/budgets/check": Route<{ body: { accountIds: AccountId[]; at: Millis }; res: BudgetCheck[] }>;
+
+  "GET /api/posts": Route<{
+    query: { status?: PostStatus; accountId?: AccountId; providerId?: ProviderId; search?: string; cursor?: string; limit?: number };
+    res: Page<PostSummary>;
+  }>;
+  /** Errors: validation, provider_app_missing, needs_reconnect. */
+  "POST /api/posts": Route<{ body: PostInput; res: PostDetail }>;
+  "GET /api/posts/:postId": Route<{ params: { postId: PostId }; res: PostDetail }>;
+  /** Only drafts and scheduled Posts. Error: conflict once publishing has started. */
+  "PATCH /api/posts/:postId": Route<{ params: { postId: PostId }; body: Partial<PostInput>; res: PostDetail }>;
+  "DELETE /api/posts/:postId": Route<{ params: { postId: PostId }; res: NoContent }>;
+  /**
+   * One manual attempt for each failed Delivery named (every failed one when omitted), with no
+   * automatic retries after it. Errors: conflict (not failed, or already running), needs_reconnect, media_deleted.
+   */
+  "POST /api/posts/:postId/retry": Route<{ params: { postId: PostId }; body: { deliveryIds?: DeliveryId[] }; res: PostDetail }>;
+  /** A new draft from an existing Post. Error: media_deleted when media is asked for but gone. */
+  "POST /api/posts/:postId/duplicate": Route<{ params: { postId: PostId }; body: { shouldCopyMedia: boolean }; res: PostDetail }>;
+
+  /** Raw body upload; headers carry content-type, content-length and x-filename (percent-encoded). */
+  "POST /api/media": Route<{ body: RawBytes; res: Media }>;
+  /** The browser-made WebP thumbnail, at most 64 KB. */
+  "PUT /api/media/:mediaId/thumbnail": Route<{ params: { mediaId: MediaId }; body: RawBytes; res: Media }>;
+
+  "GET /api/notifications": Route<{ query: { cursor?: string }; res: Page<Notification> }>;
+  "POST /api/notifications/mark-read": Route<{ body: { ids: NotificationId[] | "all" }; res: NoContent }>;
+
+  "GET /api/settings": Route<{ res: Settings }>;
+  "PATCH /api/settings": Route<{ body: { timezone?: string }; res: Settings }>;
+  /** Sends a test email. Error: conflict when email isn't configured. */
+  "POST /api/settings/test-email": Route<{ res: { sentTo: string[] } }>;
+
+  "GET /api/mcp-clients": Route<{ res: McpClient[] }>;
+  "DELETE /api/mcp-clients/:mcpClientId": Route<{ params: { mcpClientId: McpClientId }; res: NoContent }>;
+}
+
+/** A route key, e.g. "POST /api/posts". */
+export type ApiRoute = keyof ApiRoutes;
+/** The response body of a route. */
+export type ApiResponse<R extends ApiRoute> = ApiRoutes[R]["res"];
