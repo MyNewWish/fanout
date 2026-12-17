@@ -115,13 +115,13 @@ const checkSignInApps: ConfigurationCheck = (env) => {
 const checkEmail: ConfigurationCheck = (env) => {
   const problems: ConfigurationProblem[] = [];
   if (env.EMAIL_FROM && !env.EMAIL) {
-    problems.push(buildWarning("email_incomplete", "EMAIL", "EMAIL_FROM is set but the EMAIL binding isn't, so email alerts are off.", 'Add `"send_email": [{ "name": "EMAIL" }]` to wrangler.jsonc and deploy again, or remove EMAIL_FROM.'));
+    problems.push(buildWarning("email_incomplete", "EMAIL", "EMAIL_FROM is set but the EMAIL binding isn't, so Notification emails are off.", 'Add `"send_email": [{ "name": "EMAIL" }]` to wrangler.jsonc and deploy again, or remove EMAIL_FROM.'));
   }
   if (env.EMAIL && !env.EMAIL_FROM) {
-    problems.push(buildWarning("email_incomplete", "EMAIL_FROM", "The EMAIL binding is set but EMAIL_FROM isn't, so email alerts are off.", `${SECRETS_PAGE} and add EMAIL_FROM: a sender address on a domain onboarded to Email Service.`));
+    problems.push(buildWarning("email_incomplete", "EMAIL_FROM", "The EMAIL binding is set but EMAIL_FROM isn't, so Notification emails are off.", `${SECRETS_PAGE} and add EMAIL_FROM: a sender address on a domain onboarded to Email Service.`));
   }
   if (env.EMAIL_FROM && !EMAIL_PATTERN.test(env.EMAIL_FROM.trim())) {
-    problems.push(buildWarning("email_from_invalid", "EMAIL_FROM", "EMAIL_FROM isn't an email address, so email alerts can't be sent.", `${SECRETS_PAGE} and correct EMAIL_FROM.`));
+    problems.push(buildWarning("email_from_invalid", "EMAIL_FROM", "EMAIL_FROM isn't an email address, so Notification emails can't be sent.", `${SECRETS_PAGE} and correct EMAIL_FROM.`));
   }
   if (env.NOTIFY_EMAILS) problems.push(...checkEmailList("NOTIFY_EMAILS", env.NOTIFY_EMAILS, buildWarning));
   return problems;

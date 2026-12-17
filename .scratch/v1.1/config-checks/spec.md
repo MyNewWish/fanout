@@ -160,7 +160,7 @@ Fanout checks all of its configuration on every request (the checks are cheap) a
 - **Bootstrap:** signed-in users get all problems. The dashboard shows warnings in one dismissible-per-visit banner that links to the README section.
 - **Logs:**
   - each problem is logged with the `fanout config:` prefix, once per isolate (remembered in module memory) and on every cron run;
-  - the cron run stops early if a blocking problem makes running Deliveries pointless, such as a key mismatch or a missing `DB`.
+  - with a missing `DB` the cron run stops early. On a key mismatch it skips only the steps that need decryption (re-arming Deliveries, token renewal); cleanup, the Media sweep and Notification emails still run, so the key-mismatch Notification is emailed.
 
 ### Generating a key
 

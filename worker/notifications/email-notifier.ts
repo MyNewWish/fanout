@@ -28,12 +28,12 @@ function findLink(item: Notification, instanceUrl: string): string {
   return `${instanceUrl}/accounts`;
 }
 
-/** The subject: the one alert's title, or how many there are. */
+/** The subject: the one Notification's title, or how many there are. */
 export function buildSubject(items: Notification[]): string {
-  return items.length === 1 ? `Fanout: ${TITLES[items[0]!.kind]}` : `Fanout: ${items.length} alerts`;
+  return items.length === 1 ? `Fanout: ${TITLES[items[0]!.kind]}` : `Fanout: ${items.length} Notifications`;
 }
 
-/** The plain-text and HTML bodies: each alert's message, its post's text, the suggested fix and a link. */
+/** The plain-text and HTML bodies: each Notification's message, its post's text, the suggested fix and a link. */
 export function buildBodies(batch: NotificationBatch): { text: string; html: string } {
   const sections = batch.items.map((item) => {
     const postText = item.postId ? batch.postTextById[item.postId] : undefined;
@@ -54,7 +54,7 @@ export function buildBodies(batch: NotificationBatch): { text: string; html: str
         (item.suggestion ? `<p style="margin:0 0 6px"><b>What to do:</b> ${escapeHtml(item.suggestion)}</p>` : "") +
         `<p style="margin:0"><a href="${escapeHtml(link)}">Open in Fanout</a></p>`,
     ),
-    `<p style="margin-top:28px;color:#777;font-size:12px">Sent by your Fanout at <a href="${escapeHtml(batch.instanceUrl)}">${escapeHtml(batch.instanceUrl)}</a>. Email alerts are set up in <a href="${escapeHtml(batch.instanceUrl)}/settings">Settings</a>.</p>`,
+    `<p style="margin-top:28px;color:#777;font-size:12px">Sent by your Fanout at <a href="${escapeHtml(batch.instanceUrl)}">${escapeHtml(batch.instanceUrl)}</a>. Notification emails are set up in <a href="${escapeHtml(batch.instanceUrl)}/settings">Settings</a>.</p>`,
   ].join("\n");
   return { text, html: `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.5">${html}</div>` };
 }

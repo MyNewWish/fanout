@@ -48,7 +48,7 @@ npm run setup
 
 1. **Sign-in.** Open your Fanout's URL. Until a sign-in app exists, it shows a setup page with the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as the secrets `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**.
 2. **Networks.** Sign in and open **Providers**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
-3. **Email alerts (optional).** With a domain on Cloudflare, see **Settings › Email alerts** and [Configuration](#configuration).
+3. **Notification emails (optional).** With a domain on Cloudflare, see **Settings › Notification emails** and [Configuration](#configuration).
 4. **Check it.** `npm run smoke -- https://<your-fanout>` checks the dashboard, the sign-in wall and the MCP server. With `FANOUT_SESSION` (your session cookie, `name=value`) it also authorises an MCP client and revokes it again. With `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` for a test account, it also publishes one post.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
@@ -69,9 +69,9 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 | `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Provider App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | One complete pair, GitHub or Google | The Client ID and a client secret of a GitHub OAuth App | No complete pair: blocking. Only one half set: blocking if Google isn't set up, otherwise a warning (the GitHub button is hidden). Rejected by GitHub (wrong secret or callback URL): the sign-in page says so and names both variables | Setup page or banner, sign-in page, log |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | One complete pair, GitHub or Google | The client ID and secret of a Google OAuth client of type Web application | As for GitHub | Setup page or banner, sign-in page, log |
-| `EMAIL` binding | No, for email alerts | `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc` | Set without `EMAIL_FROM`, or the reverse: a warning, and email alerts are off | Banner, log |
-| `EMAIL_FROM` | No, for email alerts | A sender address on a domain onboarded to Cloudflare Email Service | Not an email address, or set without the `EMAIL` binding: a warning | Banner, log |
-| `NOTIFY_EMAILS` | No | Email addresses separated by commas; without it, alerts go to `ALLOWED_EMAILS` | Separated by `;` or new lines, or an entry that isn't an email address: a warning | Banner, log |
+| `EMAIL` binding | No, for Notification emails | `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc` | Set without `EMAIL_FROM`, or the reverse: a warning, and Notification emails are off | Banner, log |
+| `EMAIL_FROM` | No, for Notification emails | A sender address on a domain onboarded to Cloudflare Email Service | Not an email address, or set without the `EMAIL` binding: a warning | Banner, log |
+| `NOTIFY_EMAILS` | No | Email addresses separated by commas; without it, Notification emails go to `ALLOWED_EMAILS` | Separated by `;` or new lines, or an entry that isn't an email address: a warning | Banner, log |
 | `DB`, `MEDIA`, `OAUTH_KV`, `DELIVERY`, `ACCOUNT`, `ASSETS` bindings | Yes | As in the repository's `wrangler.jsonc` | Missing: blocking | Setup page, log |
 
 When the sign-in app is rejected, the log also has GitHub's or Google's own error code, such as `incorrect_client_credentials` or `redirect_uri_mismatch`.

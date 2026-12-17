@@ -37,7 +37,7 @@ settingsRoutes.post("/test-email", async (c) => {
       from: status.from,
       to: status.recipients,
       subject: "Fanout: test email",
-      text: `Email alerts from your Fanout at ${origin} work. You'll get one when a post fails, an account needs reconnecting, or a login is about to expire.`,
+      text: `Notification emails from your Fanout at ${origin} work. You'll get one when a post fails, an account needs reconnecting, or a login is about to expire.`,
     });
   } catch (error) {
     return createErrorResponse("conflict", explainEmailError(error));

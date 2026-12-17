@@ -115,7 +115,7 @@ export default {
     if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     if (canDecrypt) await keepLoginsAlive(env, now);
-    // Last, so alerts raised by this run's renewals are counted.
+    // Last, so Notifications raised by this run's renewals are counted.
     await sendNotificationEmails(env, createEmailNotifier(env), now);
   },
 } satisfies ExportedHandler<Env>;
