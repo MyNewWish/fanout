@@ -10,9 +10,9 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 - The **Activity** page shows what you, and the AI assistants you approved, did in Fanout: sign-ins and every change, kept for 90 days.
 - Fanout checks its own configuration and says exactly which variable is wrong and how to fix it (see [Configuration](#configuration)).
 
-> **Status: v0.1.0, not tested in the real world yet.** Every feature passes its automated tests (317 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
+> **Status: v1.1, not tested in the real world yet.** Every feature passes its automated tests (406 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
 >
-> Fanout was specified, designed and built by Claude Code in one day, with a human only making decisions. [How it was built](docs/how-it-was-built.md).
+> Fanout was specified, designed and built by Claude Code, with a human only making decisions: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, and [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half.
 
 ## Deploy
 

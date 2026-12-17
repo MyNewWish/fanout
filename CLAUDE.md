@@ -10,7 +10,7 @@
 
 ### Issue tracker
 
-Issues and specs live as local markdown files under `.scratch/<feature>/`; v1's spec and tickets are in `.scratch/v1/`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown files under `.scratch/<feature>/`; v1's spec and tickets are in `.scratch/v1/`, v1.1's (Activity log and configuration checks) in `.scratch/v1.1/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
