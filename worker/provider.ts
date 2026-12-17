@@ -9,7 +9,7 @@
  * when to refresh logins, the never-post-twice journal, media cleanup and Notifications.
  */
 import { z } from "zod";
-import type { AccountRecord, BudgetAction, BudgetCost, ErrorTraits, JsonObject, Media, Millis, ProviderId, Tokens } from "../shared/domain";
+import type { AccountRecord, BudgetAction, BudgetCost, ErrorTraits, JsonObject, JsonValue, Media, Millis, ProviderId, Tokens } from "../shared/domain";
 import type { ComposerHints, ContentLimits, Field, FieldValues, RateLimit, SetupGuide } from "../shared/provider-data";
 
 /** The saved Provider App values. */
@@ -27,11 +27,19 @@ export interface ProviderContext {
   fetch: Fetch;
 }
 
+/**
+ * Sends a call at most once per attempt, for networks with no way to tell whether a post already
+ * exists: repeated after a crash, it returns the saved answer, or fails as unconfirmed if the crash came
+ * mid-call. Throw a ProviderError from the call only when the network answered and nothing was posted.
+ */
+export type RunOnce = <T extends JsonValue>(key: string, call: () => Promise<T>) => Promise<T>;
+
 /** What a publish Step receives on top of `ProviderContext`. */
 export interface StepContext extends ProviderContext {
   /** Persist a login the network rotated during the Step. */
   saveTokens(tokens: Tokens): Promise<void>;
   now(): Millis;
+  runOnce: RunOnce;
 }
 
 // ---------- connecting Accounts ----------

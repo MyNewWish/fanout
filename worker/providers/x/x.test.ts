@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
+import { createMemoryCallStore, createRunOnce } from "../../scheduler/run-once";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AccountId, AccountRecord, JsonObject } from "../../../shared/domain";
 import type { StepResult } from "../../provider";
@@ -60,7 +61,7 @@ describeProviderContract({
 describe("X specifics", () => {
   function createContext() {
     const network = createFakeNetwork(fakeX.routes);
-    return { network, ctx: { app, account: structuredClone(account), fetch: network.fetch, saveTokens: async () => {}, now: Date.now } };
+    return { network, ctx: { app, account: structuredClone(account), fetch: network.fetch, saveTokens: async () => {}, now: Date.now, runOnce: createRunOnce(createMemoryCallStore(), "X") } };
   }
 
   async function publish(ctx: ReturnType<typeof createContext>["ctx"], text: string): Promise<StepResult> {

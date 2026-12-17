@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
+import { createMemoryCallStore, createRunOnce } from "../../scheduler/run-once";
 import { describe, expect, it } from "vitest";
 import type { AccountId, AccountRecord } from "../../../shared/domain";
 import { runStep } from "../../scheduler/run-step";
@@ -92,7 +93,7 @@ describe("Bluesky specifics", () => {
   function context(routes: Routes) {
     const network = createFakeNetwork(routes);
     const saved: unknown[] = [];
-    return { network, saved, ctx: { app: {}, account: structuredClone(account), fetch: network.fetch, saveTokens: async (t: unknown) => void saved.push(t), now: Date.now } };
+    return { network, saved, ctx: { app: {}, account: structuredClone(account), fetch: network.fetch, saveTokens: async (t: unknown) => void saved.push(t), now: Date.now, runOnce: createRunOnce(createMemoryCallStore(), "Bluesky") } };
   }
 
   /** Runs Steps the way the scheduler does, until the Provider stops waiting. */

@@ -22,6 +22,7 @@ import { readSetting } from "../settings";
 import { RETRY_POLICY } from "../scheduler";
 import { addPostEvent, findDeliveryRow, findPostRow, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
 import { cancelDelivery, ensureDeliveryArmed } from "./delivery-alarm";
+import { createRunOnce, type GuardedCallStore } from "./run-once";
 import { createErrorResult, runStep } from "./run-step";
 
 /** Shortest wait between two Steps. */
@@ -46,6 +47,8 @@ export interface StepJournal {
   load(): Promise<StepOutcome | undefined>;
   save(outcome: StepOutcome): Promise<void>;
   clear(): Promise<void>;
+  /** Calls the Provider sent at most once in this attempt (see runOnce). */
+  calls: GuardedCallStore;
 }
 
 /**
@@ -87,7 +90,7 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
       ]);
       if (!claimed?.meta.changes) return null;
     }
-    outcome = await attemptStep(env, delivery, stepNumber);
+    outcome = await attemptStep(env, delivery, stepNumber, journal.calls);
     await journal.save(outcome);
   }
   const next = await recordOutcome(env, delivery, outcome);
@@ -96,7 +99,7 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
 }
 
 /** Calls the Provider for one Step. Failures to read our own data throw; the Provider's never do. */
-async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number): Promise<StepOutcome> {
+async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, calls: GuardedCallStore): Promise<StepOutcome> {
   const provider = findProvider(delivery.provider_id);
   const post = await findPostRow(env.DB, delivery.post_id as PostId);
   let account = await readAccountRecord(env, delivery.account_id as AccountId);
@@ -128,6 +131,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
       app: await readAppCredentials(env, provider),
       account,
       fetch: (input, init) => fetch(input, init),
+      runOnce: createRunOnce(calls, provider.name),
       saveTokens: async (tokens) => {
         account.tokens = tokens;
         try {

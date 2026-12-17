@@ -10,6 +10,7 @@ import type { DeliveryId } from "../../shared/domain";
 import { ensureMigrated } from "../db/migrate";
 import type { Env } from "../env";
 import { RETRY_POLICY } from "../scheduler";
+import type { GuardedCall } from "./run-once";
 import { abandonDelivery, runDeliveryStep, type NextStep, type StepJournal, type StepOutcome } from "./run-delivery";
 
 /** Storage keys. */
@@ -17,6 +18,8 @@ const DELIVERY_ID_KEY = "deliveryId";
 const STEP_NUMBER_KEY = "stepNumber";
 const OUTCOME_KEY = "outcome";
 const INFRA_FAILURE_COUNT_KEY = "infraFailureCount";
+/** Followed by the Provider's key: one guarded call. Kept until the Delivery is armed again (Retry). */
+const GUARDED_CALL_PREFIX = "call:";
 
 /** The wait after the nth consecutive failure of our own storage: doubling, capped. */
 export function computeInfraRetryMs(failureCount: number): number {
@@ -102,6 +105,11 @@ export class DeliveryObject extends DurableObject<Env> {
       load: () => storage.get<StepOutcome>(OUTCOME_KEY),
       save: (outcome) => storage.put(OUTCOME_KEY, outcome),
       clear: async () => void (await storage.delete(OUTCOME_KEY)),
+      calls: {
+        load: (key) => storage.get<GuardedCall>(`${GUARDED_CALL_PREFIX}${key}`),
+        save: (key, call) => storage.put(`${GUARDED_CALL_PREFIX}${key}`, call),
+        clear: async (key) => void (await storage.delete(`${GUARDED_CALL_PREFIX}${key}`)),
+      },
     };
   }
 }

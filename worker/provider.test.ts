@@ -2,6 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 // The example Provider driven through the Provider interface, with the network faked.
+import { createMemoryCallStore, createRunOnce } from "./scheduler/run-once";
 import { describe, expect, it } from "vitest";
 import type { AccountId, AccountRecord, JsonObject, MediaId } from "../shared";
 import { ProviderError, toOptionsJsonSchema, type MediaHandle, type StepContext, type StepResult } from "./provider";
@@ -32,7 +33,7 @@ function fakeNetwork(routes: Record<string, () => Response>) {
     if (!route) throw new Error(`Unexpected call: ${key}`);
     return route();
   };
-  const ctx: StepContext = { app: { clientId: "c", clientSecret: "s" }, account, fetch, saveTokens: async () => {}, now: () => 0 };
+  const ctx: StepContext = { app: { clientId: "c", clientSecret: "s" }, account, fetch, saveTokens: async () => {}, now: () => 0, runOnce: createRunOnce(createMemoryCallStore(), "Example") };
   return { ctx, calls };
 }
 

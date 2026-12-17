@@ -5,6 +5,7 @@
  * The Provider contract suite (spec, seam 2). Every Provider's test file calls
  * `describeProviderContract` with recorded network answers; a new Provider must pass it.
  */
+import { createMemoryCallStore, createRunOnce } from "../scheduler/run-once";
 import { describe, expect, it } from "vitest";
 import type { AccountRecord, JsonObject } from "../../shared/domain";
 import type { FieldValues } from "../../shared/provider-data";
@@ -57,6 +58,7 @@ function buildContext(fixture: ProviderContractInput, network: FakeNetwork): Ste
     account: structuredClone(fixture.account),
     fetch: network.fetch,
     saveTokens: async () => {},
+    runOnce: createRunOnce(createMemoryCallStore(), fixture.provider.name),
     now: () => Date.now(),
   };
 }
