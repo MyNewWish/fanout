@@ -12,6 +12,7 @@ import { createId } from "../ids";
 import { ProviderError, type AnyProvider } from "../provider";
 import { findProvider } from "../providers/registry";
 import { EXPIRY_WARNING_MS } from "../scheduler";
+import { readAppCredentials } from "./provider-app-store";
 import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "./account-store";
 
 const DAY_MS = 86_400_000;
@@ -51,7 +52,7 @@ export async function renewAccountLogin(env: Env, accountId: AccountId, isForced
   const now = Date.now();
   if (!isForced && !isRenewalDue(provider, account.tokens, now)) return "not_due";
   try {
-    const tokens = await provider.tokenRefresh.refreshTokens({ app: {}, account, fetch: (input, init) => fetch(input, init) });
+    const tokens = await provider.tokenRefresh.refreshTokens({ app: await readAppCredentials(env, provider), account, fetch: (input, init) => fetch(input, init) });
     await saveAccountTokens(env, accountId, tokens, findReconnectAt(provider, tokens));
     return "renewed";
   } catch (error) {
@@ -95,7 +96,10 @@ export async function keepLoginsAlive(env: Env, now: number): Promise<void> {
       continue;
     }
     const refreshAheadMs = provider.tokenRefresh?.refreshAheadMs;
-    if (refreshAheadMs !== undefined && row.token_expires_at !== null && row.token_expires_at - refreshAheadMs <= now && renewalCount < MAX_RENEWALS_PER_RUN) {
+    // Only logins that die unless renewed in time (a refresh token that expires, Meta's 60-day tokens).
+    // Others (X) renew just before a Step: renewing every two hours for nothing would waste calls.
+    const isRenewalDeadline = row.reconnect_at !== null;
+    if (refreshAheadMs !== undefined && isRenewalDeadline && row.token_expires_at !== null && row.token_expires_at - refreshAheadMs <= now && renewalCount < MAX_RENEWALS_PER_RUN) {
       renewalCount++;
       const outcome = await requestRenewal(env, accountId);
       if (outcome !== "not_due") continue;

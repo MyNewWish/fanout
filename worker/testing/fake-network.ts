@@ -21,8 +21,19 @@ export interface RecordedRequest {
 export interface FakeNetwork {
   fetch: typeof fetch;
   requests: RecordedRequest[];
-  /** Adds or replaces the answer for "METHOD https://host/path" (query ignored). */
+  /** Adds or replaces the answer for "METHOD https://host/path" (query ignored; `*` matches one path segment). */
   on(route: string, handler: FakeHandler): void;
+}
+
+/** The handler of a route whose `*` path segments match the request, as in "POST https://host/upload/{star}/append". */
+function findWildcardHandler(table: Map<string, FakeHandler>, route: string): FakeHandler | undefined {
+  const parts = route.split("/");
+  for (const [pattern, handler] of table) {
+    if (!pattern.includes("*")) continue;
+    const patternParts = pattern.split("/");
+    if (patternParts.length === parts.length && patternParts.every((part, index) => part === "*" || part === parts[index])) return handler;
+  }
+  return undefined;
 }
 
 /** Creates a fake network; an unknown route throws, so tests see every call the Worker makes. */
@@ -35,7 +46,7 @@ export function createFakeNetwork(routes: Record<string, FakeHandler> = {}): Fak
     const body = request.method === "GET" || request.method === "HEAD" ? "" : await request.clone().text();
     requests.push({ method: request.method, url, headers: request.headers, body });
     const route = `${request.method} ${url.origin}${url.pathname}`;
-    const handler = table.get(route);
+    const handler = table.get(route) ?? findWildcardHandler(table, route);
     if (!handler) throw new Error(`Unexpected request: ${route}`);
     return handler(request);
   }) as typeof fetch;

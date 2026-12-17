@@ -6,7 +6,7 @@
  * "Add your Provider App" when it needs one, then "Connect an account".
  */
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import type { ProviderDetail } from "../../shared/api";
 import type { FieldValues, GuideStep } from "../../shared/provider-data";
 import { callApi, readFormError, useApi, type FormError } from "../api";
@@ -37,7 +37,7 @@ export function ProviderSetupPage() {
     );
   }
   if (!detail.data) return null;
-  return <Wizard detail={detail.data} />;
+  return <Wizard detail={detail.data} onChange={detail.reload} />;
 }
 
 function Page({ children }: { children: ReactNode }) {
@@ -48,15 +48,17 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
-function Wizard({ detail }: { detail: ProviderDetail }) {
+function Wizard({ detail, onChange }: { detail: ProviderDetail; onChange: () => void }) {
   const hasApp = detail.appFields.length > 0;
   // Someone who has already set things up lands on the last step.
   const steps: WizardStep[] = [
     ...detail.guide.steps.map((step) => ({ title: step.title, render: () => <GuideStepBody step={step} detail={detail} /> })),
-    ...(hasApp ? [{ title: "Add your Provider App", render: () => <ProviderAppForm detail={detail} /> }] : []),
+    ...(hasApp ? [{ title: "Add your Provider App", render: () => <ProviderAppForm detail={detail} onSaved={onChange} /> }] : []),
     { title: "Connect an account", render: () => <ConnectStep detail={detail} /> },
   ];
-  const isReady = detail.isAppConfigured && detail.accountCount > 0;
+  // Back from the network's sign-in, or already set up: the last step.
+  const [searchParams] = useSearchParams();
+  const isReady = (detail.isAppConfigured && detail.accountCount > 0) || searchParams.has("connected") || searchParams.has("error");
   const [index, setIndex] = useState(isReady ? steps.length - 1 : 0);
   const current = steps[index]!;
   const isLast = index === steps.length - 1;
@@ -135,7 +137,7 @@ function GuideStepBody({ step, detail }: { step: GuideStep; detail: ProviderDeta
   );
 }
 
-function ProviderAppForm({ detail }: { detail: ProviderDetail }) {
+function ProviderAppForm({ detail, onSaved }: { detail: ProviderDetail; onSaved: () => void }) {
   const [values, setValues] = useState<FieldValues>(detail.appValues);
   const [error, setError] = useState<FormError | null>(null);
   const [isSaved, setIsSaved] = useState(false);
@@ -148,6 +150,7 @@ function ProviderAppForm({ detail }: { detail: ProviderDetail }) {
       await callApi("PUT /api/providers/:providerId/app", { params: { providerId: detail.id }, body: { values } });
       setIsSaved(true);
       reloadBootstrap();
+      onSaved();
     } catch (caught) {
       setError(readFormError(caught));
     }
@@ -182,8 +185,11 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
   const navigate = useNavigate();
   const { reloadBootstrap } = useBootstrap();
   const [values, setValues] = useState<FieldValues>({});
-  const [error, setError] = useState<FormError | null>(null);
-  const [connectedLabels, setConnectedLabels] = useState<string[]>([]);
+  // Back from the network's sign-in: the callback put the outcome in the address.
+  const [searchParams] = useSearchParams();
+  const returnedError = searchParams.get("error");
+  const [error, setError] = useState<FormError | null>(returnedError ? { message: returnedError, field: null } : null);
+  const [connectedLabels, setConnectedLabels] = useState<string[]>(searchParams.get("connected")?.split(", ").filter(Boolean) ?? []);
   const [isBusy, setIsBusy] = useState(false);
 
   async function connect(event: FormEvent) {

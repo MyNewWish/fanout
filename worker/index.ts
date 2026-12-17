@@ -9,6 +9,7 @@
 import { Hono } from "hono";
 import { accountRoutes } from "./api/account-routes";
 import { budgetRoutes } from "./api/budget-routes";
+import { connectCallbackRoutes } from "./api/connect-callback-routes";
 import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
 import { notificationRoutes } from "./api/notification-routes";
 import { buildBootstrap } from "./api/bootstrap";
@@ -47,6 +48,8 @@ app.use(async (c, next) => {
 app.route("/auth", authRoutes);
 // Public, but only with a valid signed link.
 app.route("/media", mediaLinkRoutes);
+// A network's sign-in returns here when connecting an Account.
+app.route("/oauth", connectCallbackRoutes);
 
 app.use("/api/*", requireSameOrigin());
 app.route("/api", publicRoutes);

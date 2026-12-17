@@ -5,6 +5,7 @@
 import { Hono } from "hono";
 import type { AccountId } from "../../shared/domain";
 import type { ComposerHints } from "../../shared/provider-data";
+import { readAppCredentials } from "../accounts/provider-app-store";
 import { deleteAccount, findAccount, listAccounts, readAccountRecord, renameAccount, toAccountSummary } from "../accounts/account-store";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse, createProviderErrorResponse } from "../http/errors";
@@ -55,7 +56,7 @@ accountRoutes.get("/:accountId/composer-hints", async (c) => {
   const defaults: ComposerHints = { notices: [], choicesByOption: {}, disabledOptions: [], maxVideoDurationMs: provider.content.videos.maxDurationMs ?? null };
   if (!provider.loadComposerHints) return c.json(defaults);
   try {
-    return c.json(await provider.loadComposerHints({ app: {}, account, fetch }));
+    return c.json(await provider.loadComposerHints({ app: await readAppCredentials(c.env, provider), account, fetch }));
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     return createProviderErrorResponse(error);

@@ -6,6 +6,8 @@ import { Hono } from "hono";
 import type { ProviderDetail, ProviderSummary } from "../../shared/api";
 import type { FieldValues } from "../../shared/provider-data";
 import { countAccountsByProvider, saveConnectedAccounts, toAccountSummary } from "../accounts/account-store";
+import { deleteProviderApp, listSavedAppProviderIds, mergeAppValues, readProviderApp, toAppView, writeProviderApp } from "../accounts/provider-app-store";
+import { createPkceChallenge, createRandomToken } from "../crypto";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse, createProviderErrorResponse } from "../http/errors";
@@ -13,15 +15,17 @@ import { readJsonObject, validateFieldValues } from "../http/field-values";
 import { ProviderError, toOptionsJsonSchema, type AnyProvider } from "../provider";
 import { findProvider, PROVIDERS } from "../providers/registry";
 
+/** How long a connect sign-in may take before its state expires. */
+const CONNECT_STATE_LIFETIME_MS = 15 * 60_000;
+
 /** A Provider in the grid. */
-function toProviderSummary(provider: AnyProvider, accountCount: number): ProviderSummary {
+function toProviderSummary(provider: AnyProvider, accountCount: number, isAppSaved: boolean): ProviderSummary {
   return {
     id: provider.id,
     name: provider.name,
     icon: provider.icon,
     summary: provider.guide.summary,
-    // Provider Apps arrive with the first Provider that needs one (ticket 13).
-    isAppConfigured: provider.appFields.length === 0,
+    isAppConfigured: provider.appFields.length === 0 || isAppSaved,
     accountCount,
     content: provider.content,
     setupUrl: `/providers/${provider.id}`,
@@ -30,8 +34,30 @@ function toProviderSummary(provider: AnyProvider, accountCount: number): Provide
 
 /** Every Provider with its Account count. */
 export async function listProviderSummaries(env: Env): Promise<ProviderSummary[]> {
-  const counts = await countAccountsByProvider(env.DB);
-  return PROVIDERS.map((provider) => toProviderSummary(provider, counts.get(provider.id) ?? 0));
+  const [counts, savedApps] = await Promise.all([countAccountsByProvider(env.DB), listSavedAppProviderIds(env.DB)]);
+  return PROVIDERS.map((provider) => toProviderSummary(provider, counts.get(provider.id) ?? 0, savedApps.has(provider.id)));
+}
+
+/** Where a Provider's sign-in sends the browser back to; the user registers it in their Provider App. */
+export function buildCallbackUrl(origin: string, provider: AnyProvider): string {
+  return `${origin}/oauth/${provider.id}/callback`;
+}
+
+/** Everything the setup wizard shows. */
+async function readProviderDetail(env: Env, provider: AnyProvider, origin: string): Promise<ProviderDetail> {
+  const accountCount = (await countAccountsByProvider(env.DB)).get(provider.id) ?? 0;
+  const saved = provider.appFields.length > 0 ? await readProviderApp(env, provider.id) : null;
+  return {
+    ...toProviderSummary(provider, accountCount, saved !== null),
+    guide: provider.guide,
+    appFields: provider.appFields,
+    ...toAppView(provider.appFields, saved),
+    connectKind: provider.connect.kind,
+    credentialFields: provider.connect.kind === "credentials" ? provider.connect.fields : [],
+    callbackUrl: provider.connect.kind === "oauth" ? buildCallbackUrl(origin, provider) : null,
+    rateLimits: provider.rateLimits,
+    optionsSchema: toOptionsJsonSchema(provider),
+  };
 }
 
 /** The /api/providers routes; signed in. */
@@ -42,27 +68,45 @@ providerRoutes.get("/", async (c) => c.json(await listProviderSummaries(c.env)))
 providerRoutes.get("/:providerId", async (c) => {
   const provider = findProvider(c.req.param("providerId"));
   if (!provider) return createErrorResponse("not_found", "No such Provider.");
-  const accountCount = (await countAccountsByProvider(c.env.DB)).get(provider.id) ?? 0;
-  const detail: ProviderDetail = {
-    ...toProviderSummary(provider, accountCount),
-    guide: provider.guide,
-    appFields: provider.appFields,
-    appValues: {},
-    savedSecretKeys: [],
-    connectKind: provider.connect.kind,
-    credentialFields: provider.connect.kind === "credentials" ? provider.connect.fields : [],
-    callbackUrl: provider.connect.kind === "oauth" ? `${new URL(c.req.url).origin}/oauth/${provider.id}/callback` : null,
-    rateLimits: provider.rateLimits,
-    optionsSchema: toOptionsJsonSchema(provider),
-  };
-  return c.json(detail);
+  return c.json(await readProviderDetail(c.env, provider, new URL(c.req.url).origin));
+});
+
+providerRoutes.put("/:providerId/app", async (c) => {
+  const provider = findProvider(c.req.param("providerId"));
+  if (!provider) return createErrorResponse("not_found", "No such Provider.");
+  if (provider.appFields.length === 0) return createErrorResponse("validation", `${provider.name} needs no developer app.`);
+  const body = await readJsonObject(c.req.raw);
+  const typed = (body?.values ?? {}) as FieldValues;
+  const values = mergeAppValues(provider.appFields, typed, await readProviderApp(c.env, provider.id));
+  const problem = validateFieldValues(provider.appFields, values, "values");
+  if (problem) return createErrorResponse("validation", problem.message, problem.field);
+  await writeProviderApp(c.env, provider.id, values);
+  return c.json(await readProviderDetail(c.env, provider, new URL(c.req.url).origin));
+});
+
+providerRoutes.delete("/:providerId/app", async (c) => {
+  const provider = findProvider(c.req.param("providerId"));
+  if (!provider) return createErrorResponse("not_found", "No such Provider.");
+  await deleteProviderApp(c.env, provider.id);
+  return c.body(null, 204);
 });
 
 providerRoutes.post("/:providerId/connect", async (c) => {
   const provider = findProvider(c.req.param("providerId"));
   if (!provider) return createErrorResponse("not_found", "No such Provider.");
-  if (provider.connect.kind !== "credentials") return createErrorResponse("provider_app_missing", `Set up the ${provider.name} app first.`);
   const body = await readJsonObject(c.req.raw);
+  if (provider.connect.kind === "oauth") {
+    const app = await readProviderApp(c.env, provider.id);
+    if (!app) return createErrorResponse("provider_app_missing", `Add your ${provider.name} app first.`);
+    const state = createRandomToken();
+    const codeVerifier = provider.connect.pkce === "none" ? null : createRandomToken(48);
+    const codeChallenge = codeVerifier ? await createPkceChallenge(codeVerifier, provider.connect.pkce === "s256_hex" ? "hex" : "base64url") : null;
+    await c.env.DB.prepare("INSERT INTO oauth_states (state, kind, data, expires_at) VALUES (?, 'connect', ?, ?)")
+      .bind(state, JSON.stringify({ providerId: provider.id, codeVerifier }), Date.now() + CONNECT_STATE_LIFETIME_MS)
+      .run();
+    const redirectUri = buildCallbackUrl(new URL(c.req.url).origin, provider);
+    return c.json({ redirectUrl: provider.connect.buildAuthorizeUrl({ app, redirectUri, state, codeChallenge }) });
+  }
   const values = (body?.values ?? {}) as FieldValues;
   const problem = validateFieldValues(provider.connect.fields, values, "values");
   if (problem) return createErrorResponse("validation", problem.message, problem.field);

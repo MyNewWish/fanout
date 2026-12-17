@@ -5,9 +5,10 @@
 import type { ProviderId } from "../../shared/domain";
 import type { AnyProvider } from "../provider";
 import { blueskyProvider } from "./bluesky/bluesky";
+import { xProvider } from "./x/x";
 
 /** Every Provider, in the order the dashboard shows them. */
-export const PROVIDERS: readonly AnyProvider[] = [blueskyProvider as unknown as AnyProvider];
+export const PROVIDERS: readonly AnyProvider[] = [blueskyProvider as unknown as AnyProvider, xProvider as unknown as AnyProvider];
 
 /** The Provider with this id, or null. */
 export function findProvider(id: ProviderId): AnyProvider | null {

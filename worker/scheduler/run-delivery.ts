@@ -9,6 +9,7 @@
 import type { AccountId, BudgetCost, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
 import { toWallTime } from "../../shared/wall-time";
 import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import { readAppCredentials } from "../accounts/provider-app-store";
 import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import type { Env } from "../env";
@@ -124,8 +125,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
   let result = await runStep(
     provider,
     {
-      // Provider Apps arrive with ticket 13.
-      app: {},
+      app: await readAppCredentials(env, provider),
       account,
       fetch: (input, init) => fetch(input, init),
       saveTokens: async (tokens) => {
@@ -257,7 +257,7 @@ async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number
   const accountId = delivery.account_id as AccountId;
   if (provider.readAllowance) {
     const account = await readAccountRecord(env, accountId);
-    if (account) await refreshNetworkAllowance(env.DB, provider, { app: {}, account, fetch: (input, init) => fetch(input, init) }, now);
+    if (account) await refreshNetworkAllowance(env.DB, provider, { app: await readAppCredentials(env, provider), account, fetch: (input, init) => fetch(input, init) }, now);
   }
   const fit = await findEarliestFit(env.DB, provider, accountId, await estimateCost(env, delivery), now);
   if (fit.earliestAt <= now) return null;
