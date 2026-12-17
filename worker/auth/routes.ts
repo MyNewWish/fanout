@@ -9,13 +9,13 @@ import type { AppEnv } from "../http/app-env";
 import { recordInstanceUrl } from "../settings";
 import { isEmailAllowed, readSetupState } from "./allowlist";
 import { startSession } from "./sessions";
-import { SIGN_IN_PROVIDER_CONFIGS, SignInProviderError } from "./sign-in-providers";
+import { isAppRejectionCode, SIGN_IN_PROVIDER_CONFIGS, SignInProviderCodeError, SignInProviderError } from "./sign-in-providers";
 
 /** How long the browser has to come back from GitHub or Google. */
 const SIGN_IN_STATE_LIFETIME_MS = 10 * 60_000;
 
 /** Why sign-in was refused; the sign-in page explains each. */
-type SignInError = "not_allowed" | "not_verified" | "expired" | "denied" | "failed";
+type SignInError = "not_allowed" | "not_verified" | "expired" | "denied" | "failed" | "app_rejected";
 
 /** What a sign-in state remembers between start and callback. */
 interface SignInState {
@@ -67,6 +67,8 @@ authRoutes.get("/:signInProvider/start", async (c) => {
 authRoutes.get("/:signInProvider/callback", async (c) => {
   const refuse = (error: SignInError) => c.redirect(`/sign-in?error=${error}`, 302);
   const provider = c.req.param("signInProvider");
+  // The sign-in page names the provider's two variables, so it needs to know which provider turned the app down.
+  const rejectApp = () => c.redirect(`/sign-in?error=${"app_rejected" satisfies SignInError}&provider=${provider}`, 302);
   const origin = new URL(c.req.url).origin;
   const setup = await readSetupState(c.env, origin);
   if (!isSignInProvider(provider) || !setup.isSignInConfigured) return c.redirect("/", 302);
@@ -77,6 +79,11 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
     .first<{ data: string; expires_at: number }>();
   const saved = row ? (JSON.parse(row.data) as SignInState) : null;
   if (!row || !saved || row.expires_at <= Date.now() || saved.provider !== provider) return refuse("expired");
+  const providerErrorCode = c.req.query("error");
+  if (providerErrorCode) {
+    console.error("sign-in refused by the provider", provider, providerErrorCode);
+    return isAppRejectionCode(providerErrorCode) ? rejectApp() : refuse("denied");
+  }
   const code = c.req.query("code");
   if (!code) return refuse("denied");
 
@@ -87,7 +94,7 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
   } catch (error) {
     if (!(error instanceof SignInProviderError)) throw error;
     console.error("sign-in failed", error.message);
-    return refuse("failed");
+    return error instanceof SignInProviderCodeError && isAppRejectionCode(error.code) ? rejectApp() : refuse("failed");
   }
 
   const allowed = emails.filter((e) => isEmailAllowed(c.env, e.email));
