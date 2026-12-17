@@ -12,6 +12,7 @@ import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAcco
 import { readAppCredentials } from "../accounts/provider-app-store";
 import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
+import { KeyMismatchError } from "../config/key-check";
 import type { Env } from "../env";
 import { listOptionMediaKeys, type StepResult } from "../provider";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
@@ -34,6 +35,8 @@ export interface StepOutcome {
   at: number;
   /** "Bluesky · Personal", for the timeline. */
   target: string;
+  /** Saved data couldn't be decrypted: the key-mismatch Notification stands in for the Delivery's own. */
+  isKeyMismatch?: boolean;
 }
 
 /** When the Delivery's next Step runs, and whether it starts a new attempt (a retry) from Step 1. */
@@ -90,7 +93,11 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
       ]);
       if (!claimed?.meta.changes) return null;
     }
-    outcome = await attemptStep(env, delivery, stepNumber, journal.calls);
+    outcome = await attemptStep(env, delivery, stepNumber, journal.calls).catch((error: unknown): StepOutcome => {
+      if (!(error instanceof KeyMismatchError)) throw error;
+      const target = findProvider(delivery.provider_id)?.name ?? delivery.provider_id;
+      return { result: createErrorResult(error.message), at: Date.now(), target, isKeyMismatch: true };
+    });
     await journal.save(outcome);
   }
   const next = await recordOutcome(env, delivery, outcome);
@@ -158,7 +165,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
 }
 
 /** Writes an outcome to D1. Safe to repeat with the same outcome. */
-async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, target }: StepOutcome): Promise<NextStep | null> {
+async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, target, isKeyMismatch }: StepOutcome): Promise<NextStep | null> {
   const db = env.DB;
   const postId = delivery.post_id as PostId;
   const deliveryId = delivery.id as DeliveryId;
@@ -221,7 +228,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
         releasePost(db, deliveryId),
         ...spending,
         // The user pressed Retry and is watching: no notification for its failure.
-        ...(isManual
+        ...(isManual || isKeyMismatch
           ? []
           : [
               raiseNotification(db, {
@@ -268,7 +275,11 @@ async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number
   if (!provider || (provider.rateLimits.length === 0 && !provider.readAllowance)) return null;
   const accountId = delivery.account_id as AccountId;
   if (provider.readAllowance) {
-    const account = await readAccountRecord(env, accountId);
+    // A changed key fails the Delivery when it runs, with that reason.
+    const account = await readAccountRecord(env, accountId).catch((error: unknown) => {
+      if (error instanceof KeyMismatchError) return null;
+      throw error;
+    });
     if (account) await refreshNetworkAllowance(env.DB, provider, { app: await readAppCredentials(env, provider), account, fetch: (input, init) => fetch(input, init) }, now);
   }
   const fit = await findEarliestFit(env.DB, provider, accountId, await estimateCost(env, delivery), now);

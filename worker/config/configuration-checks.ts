@@ -7,6 +7,7 @@
  */
 import type { ConfigurationProblem } from "../../shared/api";
 import type { Env } from "../env";
+import { checkKeyMatch } from "./key-check";
 
 /** A key shorter than this is weak (32 random bytes encode to 44 base64 characters). */
 export const MIN_ENCRYPTION_KEY_LENGTH = 32;
@@ -121,7 +122,7 @@ const checkBindings: ConfigurationCheck = (env) =>
   );
 
 /** Every check, in the order problems are listed. Add a check here for each new variable or binding. */
-const CONFIGURATION_CHECKS: ConfigurationCheck[] = [checkBindings, checkAllowlist, checkEncryptionKey, checkSignInApps, checkEmail];
+const CONFIGURATION_CHECKS: ConfigurationCheck[] = [checkBindings, checkAllowlist, checkEncryptionKey, checkKeyMatch, checkSignInApps, checkEmail];
 
 /** Every configuration problem with this Env. */
 export async function checkConfiguration(env: Env): Promise<ConfigurationProblem[]> {

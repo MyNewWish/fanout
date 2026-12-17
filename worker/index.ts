@@ -25,6 +25,7 @@ import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
+import { isKeyMismatch, KeyMismatchError } from "./config/key-check";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
 import type { AppEnv } from "./http/app-env";
@@ -85,6 +86,7 @@ app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));
 app.onError((error) => {
+  if (error instanceof KeyMismatchError) return createErrorResponse("key_mismatch", error.message);
   console.error(error);
   return createErrorResponse("internal", "Something went wrong.");
 });
@@ -98,10 +100,12 @@ export default {
     return findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
   },
   async scheduled(_controller, env) {
+    // The key check reads the settings table, so migrate first when there is a database at all.
+    if (env.DB) await ensureMigrated(env.DB);
     const problems = await checkConfiguration(env);
     logConfigurationProblems(problems, { isEveryRun: true });
-    if (problems.some((problem) => problem.variable === "DB")) return;
-    await ensureMigrated(env.DB);
+    // Without D1, or with a key that can't read saved logins, there's nothing useful to run.
+    if (problems.some((problem) => problem.variable === "DB" || isKeyMismatch(problem))) return;
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);

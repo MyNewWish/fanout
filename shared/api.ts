@@ -45,6 +45,7 @@ export const API_ERROR_CODES = [
   "provider_app_missing",
   "needs_reconnect",
   "media_deleted",
+  "key_mismatch",
   "internal",
 ] as const;
 /** An error code. */
@@ -61,6 +62,7 @@ export const API_ERROR_STATUS = {
   provider_app_missing: 409,
   needs_reconnect: 409,
   media_deleted: 409,
+  key_mismatch: 503,
   internal: 500,
 } as const satisfies Record<ApiErrorCode, number>;
 
