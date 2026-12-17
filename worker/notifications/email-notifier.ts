@@ -15,6 +15,7 @@ const TITLES: Record<Notification["kind"], string> = {
   delivery_failed: "A post failed",
   account_needs_reconnect: "An account needs reconnecting",
   login_expiring: "A login is expiring",
+  key_mismatch: "ENCRYPTION_KEY no longer matches",
 };
 
 function escapeHtml(text: string): string {

@@ -235,7 +235,7 @@ export interface BudgetCheck {
 // ---------- notifications ----------
 
 /** What a Notification is about. */
-export const NOTIFICATION_KINDS = ["delivery_failed", "account_needs_reconnect", "login_expiring"] as const;
+export const NOTIFICATION_KINDS = ["delivery_failed", "account_needs_reconnect", "login_expiring", "key_mismatch"] as const;
 /** What a Notification is about. */
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

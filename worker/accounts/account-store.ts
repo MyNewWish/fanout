@@ -4,7 +4,8 @@
 /** Accounts in D1. Logins are stored encrypted; nothing here leaves the Worker except AccountSummary. */
 import type { AccountSummary } from "../../shared/api";
 import type { Account, AccountId, AccountRecord, JsonObject, Millis, ProviderId, Tokens } from "../../shared/domain";
-import { decryptJson, encryptJson } from "../crypto";
+import { encryptJson } from "../crypto";
+import { decryptSaved } from "../config/key-check";
 import type { Env } from "../env";
 import { readBudgetStatuses } from "../budgets/budget-store";
 import { createId } from "../ids";
@@ -70,7 +71,7 @@ export async function findAccount(db: D1Database, id: AccountId): Promise<Accoun
 export async function readAccountRecord(env: Env, id: AccountId): Promise<AccountRecord | null> {
   const row = await findAccountRow(env.DB, id);
   if (!row) return null;
-  return { ...toAccount(row), tokens: await decryptJson<Tokens>(env.ENCRYPTION_KEY, row.tokens_encrypted), meta: JSON.parse(row.meta) as JsonObject };
+  return { ...toAccount(row), tokens: await decryptSaved<Tokens>(env, row.tokens_encrypted), meta: JSON.parse(row.meta) as JsonObject };
 }
 
 /**

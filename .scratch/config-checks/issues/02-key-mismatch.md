@@ -6,9 +6,9 @@ Spec: `../spec.md` (section "Detecting a changed ENCRYPTION_KEY").
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Swapping the key after saving an Account and a Provider App reports a blocking mismatch
-- [ ] The API returns the key-mismatch error; a due Delivery fails with that reason; exactly one Notification
-- [ ] Restoring the key clears all of it
-- [ ] An instance upgraded from v0.1.0 stores the key check on its first successful decrypt
+- [x] Swapping the key after saving an Account and a Provider App reports a blocking mismatch
+- [x] The API returns the key-mismatch error; a due Delivery fails with that reason; exactly one Notification
+- [x] Restoring the key clears all of it
+- [x] An instance upgraded from v0.1.0 stores the key check on its first successful decrypt
