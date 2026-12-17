@@ -5,8 +5,10 @@
  * The Activity entry each state-changing MCP tool records, with the same actions and detail a
  * dashboard action records, so both read alike. The runner in mcp-handler.ts adds the outcome.
  */
-import type { JsonObject } from "../../shared/domain";
+import type { PostDetail } from "../../shared/api";
+import { describeScheduleDetail, findRetriedDeliveryIds } from "../activity/activity-detail";
 import type { ActivityInput } from "../activity/activity-log";
+import { toSchedule } from "./tool-handlers";
 import type { McpInput, McpResults, McpToolName } from "./tools";
 
 /** What a tool call did, without its outcome. */
@@ -14,13 +16,6 @@ export type ToolActivityInput = Omit<ActivityInput, "outcome" | "failure">;
 
 /** The entry for one call; result is null when the call failed. */
 type ToolActivity<K extends McpToolName> = (input: McpInput<K>, result: McpResults[K] | null) => ToolActivityInput;
-
-type McpSchedule = McpInput<"create_post">["schedule"];
-
-/** The Post mode and, when scheduled, its time: as the dashboard records them. */
-function describeSchedule(schedule: McpSchedule): JsonObject {
-  return schedule.kind === "at" ? { mode: "at", scheduledAt: Date.parse(schedule.at) } : { mode: schedule.kind };
-}
 
 /** The Post a result is about, when the call made or changed one. */
 function findPostId(result: object | null): string | undefined {
@@ -35,17 +30,17 @@ export const TOOL_ACTIVITY: { [K in McpToolName]?: ToolActivity<K> } = {
   create_post: (input, result) => ({
     action: "post_create",
     target: { kind: "post", id: findPostId(result) },
-    detail: { ...describeSchedule(input.schedule), accountIds: input.accountIds },
+    detail: { ...describeScheduleDetail(toSchedule(input.schedule)), accountIds: input.accountIds },
   }),
   update_post: (input) => ({
     action: "post_update",
     target: { kind: "post", id: input.postId },
-    detail: input.schedule ? describeSchedule(input.schedule) : undefined,
+    detail: input.schedule ? describeScheduleDetail(toSchedule(input.schedule)) : undefined,
   }),
   delete_post: (input) => ({ action: "post_delete", target: { kind: "post", id: input.postId } }),
-  retry_delivery: (input) => ({
+  retry_delivery: (input, result) => ({
     action: "post_retry",
     target: { kind: "post", id: input.postId },
-    detail: input.deliveryId ? { deliveryId: input.deliveryId } : undefined,
+    detail: result && "post" in result ? { deliveryIds: findRetriedDeliveryIds(result as PostDetail) } : undefined,
   }),
 };

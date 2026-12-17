@@ -83,15 +83,17 @@ export default {
     if (env.DB) await ensureMigrated(env.DB);
     const problems = await checkConfiguration(env);
     logConfigurationProblems(problems, { isEveryRun: true });
-    // Without D1, or with a key that can't read saved logins, there's nothing useful to run.
-    if (problems.some((problem) => problem.variable === "DB" || isKeyMismatch(problem))) return;
+    if (problems.some((problem) => problem.variable === "DB")) return;
+    // With a key that can't read saved logins, only the steps that decrypt are skipped: the mismatch
+    // Notification must still be emailed.
+    const canDecrypt = !problems.some(isKeyMismatch);
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);
     await deleteOldActivity(env.DB, now);
-    await rearmLostDeliveries(env, now);
+    if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
-    await keepLoginsAlive(env, now);
+    if (canDecrypt) await keepLoginsAlive(env, now);
     // Last, so alerts raised by this run's renewals are counted.
     await sendNotificationEmails(env, createEmailNotifier(env), now);
   },

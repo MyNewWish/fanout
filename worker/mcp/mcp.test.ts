@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
 import { createPkceChallenge, createRandomToken } from "../crypto";
 import worker from "../index";
+import { answerBluesky } from "../testing/fake-bluesky";
 import { createFakeContext } from "../testing/fake-env";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 import { ORIGIN, signIn } from "../testing/sign-in";
@@ -264,6 +265,29 @@ describe("Activity", () => {
         outcome: "ok",
       }),
     ]);
+  });
+
+  it("records a replayed create_post with the same idempotency key once", async () => {
+    const client = await connectMcp((await authorizeClient()).accessToken);
+    const input = { text: "Rye", accountIds: [account.id], schedule: { kind: "draft" }, idempotencyKey: "rye-1" };
+
+    const first = await callTool<PostDetail>(client, "create_post", input);
+    const replay = await callTool<PostDetail>(client, "create_post", input);
+
+    expect((replay.value as PostDetail).post.id).toBe((first.value as PostDetail).post.id);
+    expect((await readMcpActivity()).map((e) => e.action)).toEqual(["post_create"]);
+  });
+
+  it("records a retry with the retried Delivery ids, as the dashboard does", async () => {
+    answerBluesky(world.network, { onCreate: () => Response.json({ error: "InvalidRequest", message: "Record is invalid" }, { status: 400 }) });
+    const { body: failed } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye", accountIds: [account.id], schedule: { kind: "now" } });
+    await world.env.DELIVERY.runAlarms({ until: Date.now() + 60_000 });
+    answerBluesky(world.network);
+    const client = await connectMcp((await authorizeClient()).accessToken);
+
+    await callTool(client, "retry_delivery", { postId: failed.post.id });
+
+    expect(await readMcpActivity()).toEqual([expect.objectContaining({ action: "post_retry", detail: { deliveryIds: failed.deliveries.map((d) => d.id) } })]);
   });
 
   it("records nothing for read-only tools", async () => {

@@ -38,20 +38,24 @@ function isNeedsBrowser(result: unknown): result is NeedsBrowser {
 }
 
 /**
- * Runs a tool and records its Activity entry when the tool isn't read-only: failed when it threw or
+ * Runs a tool and records its Activity entry when the tool isn't read-only and the call wasn't a replay: failed when it threw or
  * sent the user to the dashboard, with the reason the agent was given.
  */
 async function runTool(ctx: ToolContext, name: McpToolName, isReadOnly: boolean, input: unknown): Promise<unknown> {
   const run = TOOL_HANDLERS[name] as (ctx: ToolContext, input: unknown) => Promise<unknown>;
   const describe = TOOL_ACTIVITY[name] as ((input: unknown, result: unknown) => ToolActivityInput) | undefined;
-  if (isReadOnly || !describe) return run(ctx, input);
+  let isReplay = false;
+  const callContext: ToolContext = { ...ctx, markReplayed: () => (isReplay = true) };
+  if (isReadOnly || !describe) return run(callContext, input);
   let result: unknown;
   try {
-    result = await run(ctx, input);
+    result = await run(callContext, input);
   } catch (error) {
     await recordActivity(ctx.env.DB, await ctx.readActor(), { ...describe(input, null), outcome: "failed", failure: describeFailure(error) });
     throw error;
   }
+  // A replay changed nothing: its entry was written by the call that did.
+  if (isReplay) return result;
   const failure = isNeedsBrowser(result) ? result.message : undefined;
   await recordActivity(ctx.env.DB, await ctx.readActor(), { ...describe(input, failure ? null : result), outcome: failure ? "failed" : "ok", failure });
   return result;
@@ -119,7 +123,7 @@ export const mcpApiHandler = {
     let actor: Promise<Actor> | undefined;
     const readActor = () =>
       (actor ??= (async () => buildActor(request, email, clientId ? { clientId, clientName: await readClientName(env, ctx.auth?.userId, clientId) } : null))());
-    const toolContext: ToolContext = { env, origin: new URL(request.url).origin, email, readActor };
+    const toolContext: ToolContext = { env, origin: new URL(request.url).origin, email, readActor, markReplayed: () => {} };
     return createMcpHandler(() => buildServer(toolContext)).fetch(request);
   },
 };
