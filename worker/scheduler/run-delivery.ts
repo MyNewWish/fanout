@@ -13,6 +13,7 @@ import type { StepResult } from "../provider";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
 import { createMediaHandles, listMediaRows } from "../media/media-store";
 import { findProvider } from "../providers/registry";
+import { raiseNotification } from "../notifications/notification-store";
 import { readSetting } from "../settings";
 import { RETRY_POLICY } from "../scheduler";
 import { addPostEvent, findDeliveryRow, findPostRow, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
@@ -30,6 +31,12 @@ export interface StepOutcome {
   target: string;
 }
 
+/** When the Delivery's next Step runs, and whether it starts a new attempt (a retry) from Step 1. */
+export interface NextStep {
+  afterMs: number;
+  isNewAttempt: boolean;
+}
+
 /** Where a Delivery keeps its outcome between the network answering and D1 recording it. */
 export interface StepJournal {
   load(): Promise<StepOutcome | undefined>;
@@ -38,11 +45,11 @@ export interface StepJournal {
 }
 
 /**
- * Runs the Delivery's next Step. Returns the milliseconds until the next Step, or null when the
+ * Runs the Delivery's next Step. Returns when the next Step runs, or null when the
  * Delivery is finished (or gone). Throws only when our own storage fails, before or after the network
  * call; the journal makes the retry safe.
  */
-export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumber: number, journal: StepJournal): Promise<number | null> {
+export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumber: number, journal: StepJournal): Promise<NextStep | null> {
   const delivery = await findDeliveryRow(env.DB, deliveryId);
   if (!delivery || delivery.status === "published" || delivery.status === "failed") {
     await journal.clear();
@@ -74,9 +81,9 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
     outcome = await attemptStep(env, delivery, stepNumber);
     await journal.save(outcome);
   }
-  const nextMs = await recordOutcome(env, delivery, outcome);
+  const next = await recordOutcome(env, delivery, outcome);
   await journal.clear();
-  return nextMs;
+  return next;
 }
 
 /** Calls the Provider for one Step. Failures to read our own data throw; the Provider's never do. */
@@ -124,7 +131,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
 }
 
 /** Writes an outcome to D1. Safe to repeat with the same outcome. */
-async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, target }: StepOutcome): Promise<number | null> {
+async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, target }: StepOutcome): Promise<NextStep | null> {
   const db = env.DB;
   const postId = delivery.post_id as PostId;
   const deliveryId = delivery.id as DeliveryId;
@@ -147,10 +154,28 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
         .prepare("UPDATE deliveries SET state = ?, run_at = ?, updated_at = ? WHERE id = ? AND status = 'running'")
         .bind(JSON.stringify(result.state), at + result.afterMs, at, deliveryId)
         .run();
-      return Math.max(MIN_STEP_GAP_MS, result.afterMs);
+      return { afterMs: Math.max(MIN_STEP_GAP_MS, result.afterMs), isNewAttempt: false };
     case "error": {
-      // Automatic retries arrive with ticket 10: for now every error is final.
       const error: DeliveryError = { message: result.message, isRetryable: result.isRetryable, needsReconnect: result.needsReconnect, retryAfterMs: result.retryAfterMs };
+      const isManual = delivery.is_manual_attempt === 1;
+      const retriesUsed = delivery.auto_retry_count;
+      const policyDelayMs = RETRY_POLICY.autoRetryDelaysMs[retriesUsed];
+      if (result.isRetryable && !result.needsReconnect && !isManual && policyDelayMs !== undefined) {
+        // Longer if the network asked for it.
+        const delayMs = Math.max(policyDelayMs, result.retryAfterMs ?? 0);
+        await db.batch([
+          db
+            .prepare(
+              `UPDATE deliveries SET status = 'pending', error = ?, auto_retry_count = auto_retry_count + 1, run_at = ?, state = '{}', updated_at = ?
+               WHERE id = ? AND status = 'running'`,
+            )
+            .bind(JSON.stringify(error), at + delayMs, at, deliveryId),
+          addPostEvent(db, { postId, deliveryId, type: "retry", message: `${target} failed; retrying in ${describeWait(delayMs)}: ${result.message}`, at }),
+          ...refreshPostStatus(db, postId, at),
+        ]);
+        return { afterMs: delayMs, isNewAttempt: true };
+      }
+      const failedMessage = retriesUsed > 0 ? `${target} failed after ${retriesUsed} automatic ${retriesUsed === 1 ? "retry" : "retries"}: ${result.message}` : `${target} failed: ${result.message}`;
       await db.batch([
         db
           .prepare(
@@ -159,7 +184,21 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
           )
           .bind(JSON.stringify(error), result.needsReconnect ? "needs_reconnect" : null, at, deliveryId),
         ...(result.needsReconnect ? [markAccountNeedsReconnect(db, delivery.account_id as AccountId)] : []),
-        addPostEvent(db, { postId, deliveryId, type: "failed", message: `${target} failed: ${result.message}`, at }),
+        addPostEvent(db, { postId, deliveryId, type: "failed", message: failedMessage, at }),
+        // The user pressed Retry and is watching: no notification for its failure.
+        ...(isManual
+          ? []
+          : [
+              raiseNotification(db, {
+                kind: "delivery_failed",
+                message: failedMessage,
+                suggestion: result.needsReconnect ? "Reconnect the account, then press Try again on the post." : "Check the post, then press Try again.",
+                postId,
+                deliveryId,
+                accountId: delivery.account_id as AccountId,
+                at,
+              }),
+            ]),
         ...refreshPostStatus(db, postId, at),
       ]);
       return null;
@@ -178,7 +217,17 @@ export async function abandonDelivery(env: Env, deliveryId: DeliveryId, message:
     .first<{ post_id: string }>();
   if (!row) return;
   const postId = row.post_id as PostId;
-  await env.DB.batch([addPostEvent(env.DB, { postId, deliveryId, type: "failed", message, at: now }), ...refreshPostStatus(env.DB, postId, now)]);
+  await env.DB.batch([
+    addPostEvent(env.DB, { postId, deliveryId, type: "failed", message, at: now }),
+    raiseNotification(env.DB, { kind: "delivery_failed", message, suggestion: "Press Try again on the post.", postId, deliveryId, accountId: null, at: now }),
+    ...refreshPostStatus(env.DB, postId, now),
+  ]);
+}
+
+/** "1 min", "20 min", "2 h". */
+function describeWait(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return minutes < 120 ? `${Math.max(1, minutes)} min` : `${Math.round(minutes / 60)} h`;
 }
 
 /** Fails every unfinished Delivery to an Account and stops their alarms, e.g. when it is disconnected. */

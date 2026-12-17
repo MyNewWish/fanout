@@ -9,12 +9,9 @@
 import type { PostId, PostStatus } from "../../shared/domain";
 import type { Env } from "../env";
 import { addPostEvent } from "../posts/post-store";
+import { MEDIA_RETENTION_MS } from "../scheduler";
 import type { MediaRow } from "./media-store";
 
-/** How long a Post with failed Deliveries keeps its files for a retry, counted from its last attempt. */
-export const FAILED_POST_MEDIA_KEEP_MS = 30 * 86_400_000;
-/** How long an upload may wait to be attached to a Post. */
-export const UNATTACHED_UPLOAD_KEEP_MS = 86_400_000;
 /** Posts cleaned per cron run, to stay well inside a Worker invocation's limits. */
 const MAX_POSTS_PER_RUN = 20;
 /** Stray uploads removed per cron run; R2 deletes up to 1,000 keys in one call. */
@@ -67,12 +64,12 @@ export async function sweepMedia(env: Env, now: number): Promise<void> {
        AND (status = 'published' OR (status IN ('failed', 'partial') AND updated_at < ?))
      ORDER BY updated_at LIMIT ?`,
   )
-    .bind(now - FAILED_POST_MEDIA_KEEP_MS, MAX_POSTS_PER_RUN)
+    .bind(now - MEDIA_RETENTION_MS.failedPost, MAX_POSTS_PER_RUN)
     .all<{ id: string }>();
   for (const { id } of posts) await deletePostFiles(env, id as PostId, now);
 
   const { results: strays } = await env.DB.prepare("SELECT * FROM media WHERE post_id IS NULL AND created_at < ? ORDER BY created_at LIMIT ?")
-    .bind(now - UNATTACHED_UPLOAD_KEEP_MS, MAX_UPLOADS_PER_RUN)
+    .bind(now - MEDIA_RETENTION_MS.unattached, MAX_UPLOADS_PER_RUN)
     .all<MediaRow>();
   await deleteObjectsAndRows(env, strays);
 }

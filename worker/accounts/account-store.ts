@@ -101,8 +101,13 @@ export async function saveConnectedAccounts(env: Env, providerId: ProviderId, co
       ),
     ),
   );
-  await env.DB.batch(statements);
   const ids = connected.map((c) => c.platformUserId);
+  // Reconnected: its failed Deliveries can be retried again.
+  const unblock = env.DB.prepare(
+    `UPDATE deliveries SET retry_block = NULL WHERE retry_block = 'needs_reconnect'
+     AND account_id IN (SELECT id FROM accounts WHERE provider_id = ? AND platform_user_id IN (SELECT value FROM json_each(?)))`,
+  ).bind(providerId, JSON.stringify(ids));
+  await env.DB.batch([...statements, unblock]);
   const { results } = await env.DB.prepare(
     `SELECT * FROM accounts WHERE provider_id = ? AND platform_user_id IN (${ids.map(() => "?").join(", ")}) ORDER BY created_at, id`,
   )

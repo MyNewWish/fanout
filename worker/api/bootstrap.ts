@@ -6,6 +6,7 @@ import type { Bootstrap, EmailStatus, Settings } from "../../shared/api";
 import { parseEmailList } from "../auth/allowlist";
 import type { Env } from "../env";
 import { listAccounts, toAccountSummary } from "../accounts/account-store";
+import { countUnreadNotifications } from "../notifications/notification-store";
 import { readSetting, recordInstanceUrl } from "../settings";
 import { listProviderSummaries } from "./provider-routes";
 
@@ -36,6 +37,6 @@ export async function buildBootstrap(env: Env, email: string, origin: string): P
     settings: await readSettings(env),
     providers: await listProviderSummaries(env),
     accounts: (await listAccounts(env.DB)).map((account) => toAccountSummary(account, Date.now())),
-    unreadNotificationCount: 0,
+    unreadNotificationCount: await countUnreadNotifications(env.DB),
   };
 }

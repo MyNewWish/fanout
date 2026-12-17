@@ -9,6 +9,7 @@
 import { Hono } from "hono";
 import { accountRoutes } from "./api/account-routes";
 import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
+import { notificationRoutes } from "./api/notification-routes";
 import { buildBootstrap } from "./api/bootstrap";
 import { postRoutes } from "./api/post-routes";
 import { providerRoutes } from "./api/provider-routes";
@@ -57,6 +58,7 @@ signedIn.route("/accounts", accountRoutes);
 signedIn.route("/posts", postRoutes);
 signedIn.route("/settings", settingsRoutes);
 signedIn.route("/media", mediaApiRoutes);
+signedIn.route("/notifications", notificationRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));

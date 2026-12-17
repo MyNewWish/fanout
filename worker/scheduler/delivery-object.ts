@@ -10,7 +10,7 @@ import type { DeliveryId } from "../../shared/domain";
 import { ensureMigrated } from "../db/migrate";
 import type { Env } from "../env";
 import { RETRY_POLICY } from "../scheduler";
-import { abandonDelivery, runDeliveryStep, type StepJournal, type StepOutcome } from "./run-delivery";
+import { abandonDelivery, runDeliveryStep, type NextStep, type StepJournal, type StepOutcome } from "./run-delivery";
 
 /** Storage keys. */
 const DELIVERY_ID_KEY = "deliveryId";
@@ -64,16 +64,20 @@ export class DeliveryObject extends DurableObject<Env> {
     if (!deliveryId) return;
     const stepNumber = ((await storage.get<number>(STEP_NUMBER_KEY)) ?? 0) + 1;
     await storage.put(STEP_NUMBER_KEY, stepNumber);
-    let nextMs: number | null;
+    let next: NextStep | null;
     try {
       await ensureMigrated(this.env.DB);
-      nextMs = await runDeliveryStep(this.env, deliveryId, stepNumber, this.createJournal());
+      next = await runDeliveryStep(this.env, deliveryId, stepNumber, this.createJournal());
       await storage.delete(INFRA_FAILURE_COUNT_KEY);
     } catch (error) {
-      nextMs = await this.handleInfraFailure(deliveryId, error);
+      const afterMs = await this.handleInfraFailure(deliveryId, error);
+      next = afterMs === null ? null : { afterMs, isNewAttempt: false };
     }
     // Cancelled while the Step ran: don't re-arm.
-    if (nextMs !== null && (await storage.get<DeliveryId>(DELIVERY_ID_KEY)) === deliveryId) await storage.setAlarm(Date.now() + nextMs);
+    if (next === null || (await storage.get<DeliveryId>(DELIVERY_ID_KEY)) !== deliveryId) return;
+    // A retry starts again from Step 1.
+    if (next.isNewAttempt) await storage.put(STEP_NUMBER_KEY, 0);
+    await storage.setAlarm(Date.now() + next.afterMs);
   }
 
   private async handleInfraFailure(deliveryId: DeliveryId, error: unknown): Promise<number | null> {

@@ -4,13 +4,14 @@
 /** /api/posts: compose, list, read and delete Posts. */
 import { Hono } from "hono";
 import type { PostInput } from "../../shared/api";
-import { POST_STATUSES, type AccountId, type PostId, type PostStatus } from "../../shared/domain";
+import { POST_STATUSES, type AccountId, type DeliveryId, type PostId, type PostStatus } from "../../shared/domain";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
 import { createPost, duplicatePost, PostRejectedError, updatePost } from "../posts/create-post";
 import { deletePostRows, findPostRow, listDeliveryIds, listPostSummaries, readPostDetail } from "../posts/post-store";
 import { cancelDelivery } from "../scheduler/delivery-alarm";
+import { retryDeliveries } from "../scheduler/retry-deliveries";
 import { deleteAllPostMedia } from "../media/media-cleanup";
 
 /** The /api/posts routes; signed in. */
@@ -56,6 +57,17 @@ postRoutes.patch("/:postId", async (c) => {
   if (!body) return createErrorResponse("validation", "Send the changes as a JSON object.");
   try {
     return c.json(await updatePost(c.env, c.req.param("postId") as PostId, body as Partial<PostInput>, new URL(c.req.url).origin));
+  } catch (error) {
+    if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
+    throw error;
+  }
+});
+
+postRoutes.post("/:postId/retry", async (c) => {
+  const body = await readJsonObject(c.req.raw);
+  const deliveryIds = Array.isArray(body?.deliveryIds) ? (body.deliveryIds.filter((id) => typeof id === "string") as DeliveryId[]) : undefined;
+  try {
+    return c.json(await retryDeliveries(c.env, c.req.param("postId") as PostId, deliveryIds, new URL(c.req.url).origin));
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;

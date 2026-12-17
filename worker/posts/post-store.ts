@@ -45,6 +45,8 @@ export interface DeliveryRow {
   state: string;
   updated_at: number;
   published_at: number | null;
+  /** 1 while a manual Retry's single attempt runs or after it failed. */
+  is_manual_attempt: number;
 }
 
 interface EventRow {

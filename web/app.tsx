@@ -16,6 +16,7 @@ import { PostDetailPage } from "./pages/post-detail-page";
 import { PostsPage } from "./pages/posts-page";
 import { ProviderSetupPage } from "./pages/provider-setup-page";
 import { ProvidersPage } from "./pages/providers-page";
+import { NotificationsPage } from "./pages/notifications-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SetupPage } from "./pages/setup-page";
 import { SignInPage } from "./pages/sign-in-page";
@@ -41,6 +42,7 @@ export function App() {
         <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/sign-in" element={<Navigate to="/" replace />} />
         <Route path="*" element={<ComingSoon />} />
       </Route>

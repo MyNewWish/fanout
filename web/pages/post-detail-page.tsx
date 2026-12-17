@@ -2,11 +2,11 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** One Post: where it went, what happened, and its history (design: PostDetail). */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { PostDetail } from "../../shared/api";
-import type { Delivery, PostId } from "../../shared/domain";
-import { callApi, useApi } from "../api";
+import type { Delivery, DeliveryId, PostId } from "../../shared/domain";
+import { callApi, readFormError, useApi } from "../api";
 import { BackLinkPage } from "../components/back-link-page";
 import { MediaTile } from "../components/media-tile";
 import { DeliveryStatusPill } from "../components/post-status";
@@ -50,7 +50,7 @@ export function PostDetailPage() {
     );
   }
   if (!detail.data) return null;
-  return <PostView detail={detail.data} />;
+  return <PostView detail={detail.data} onChange={reload} />;
 }
 
 function Page({ children }: { children: ReactNode }) {
@@ -61,10 +61,27 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
-function PostView({ detail }: { detail: PostDetail }) {
+function PostView({ detail, onChange }: { detail: PostDetail; onChange: () => void }) {
   const { bootstrap } = useBootstrap();
   const navigate = useNavigate();
   const { post, deliveries, events } = detail;
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const retryableCount = deliveries.filter((d) => d.status === "failed" && !d.retryBlock).length;
+
+  /** One attempt for the given failed Deliveries, or every failed one. */
+  async function retry(deliveryIds?: DeliveryId[]) {
+    setRetryError(null);
+    setIsRetrying(true);
+    try {
+      await callApi("POST /api/posts/:postId/retry", { params: { postId: post.id }, body: deliveryIds ? { deliveryIds } : {} });
+    } catch (caught) {
+      setRetryError(readFormError(caught).message);
+    } finally {
+      setIsRetrying(false);
+      onChange();
+    }
+  }
   const { timezone } = bootstrap.settings;
   const publishedCount = deliveries.filter((d) => d.status === "published").length;
   const headline =
@@ -117,10 +134,22 @@ function PostView({ detail }: { detail: PostDetail }) {
       <div className="flex flex-wrap items-start gap-5">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           <Card>
-            <h2 className="font-display text-lg font-bold">Deliveries</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold">Deliveries</h2>
+              {retryableCount > 1 ? (
+                <button type="button" className={buttonClass()} disabled={isRetrying} onClick={() => void retry()}>
+                  Retry all failed
+                </button>
+              ) : null}
+            </div>
+            {retryError ? (
+              <Notice tone="bad" role="alert">
+                {retryError}
+              </Notice>
+            ) : null}
             <div className="flex flex-col">
               {deliveries.map((delivery) => (
-                <DeliveryLine key={delivery.id} delivery={delivery} />
+                <DeliveryLine key={delivery.id} delivery={delivery} isRetrying={isRetrying} onRetry={() => void retry([delivery.id])} />
               ))}
             </div>
           </Card>
@@ -161,7 +190,7 @@ function PostView({ detail }: { detail: PostDetail }) {
   );
 }
 
-function DeliveryLine({ delivery }: { delivery: Delivery }) {
+function DeliveryLine({ delivery, isRetrying, onRetry }: { delivery: Delivery; isRetrying: boolean; onRetry: () => void }) {
   const { bootstrap } = useBootstrap();
   const { timezone } = bootstrap.settings;
   const provider = bootstrap.providers.find((p) => p.id === delivery.providerId);
@@ -173,7 +202,13 @@ function DeliveryLine({ delivery }: { delivery: Delivery }) {
     : delivery.status === "published"
       ? `Posted ${formatTime(delivery.updatedAt, timezone)}`
       : delivery.status === "failed"
-        ? `Failed after ${delivery.attemptCount} attempt${delivery.attemptCount === 1 ? "" : "s"}`
+        ? delivery.retryBlock === "needs_reconnect"
+          ? "Can't retry yet"
+          : delivery.autoRetryCount > 0
+            ? `Failed after ${delivery.autoRetryCount} automatic ${delivery.autoRetryCount === 1 ? "try" : "tries"}`
+            : "Failed"
+        : delivery.status === "pending" && delivery.error
+          ? `Failed; trying again at ${formatTime(delivery.runAt, timezone)}`
         : delivery.status === "postponed"
           ? (delivery.postponedReason ?? "Waiting for a limit to reset")
           : delivery.status === "running"
@@ -208,6 +243,10 @@ function DeliveryLine({ delivery }: { delivery: Delivery }) {
             <Link to={`/providers/${delivery.providerId}`} className={buttonClass()}>
               Reconnect
             </Link>
+          ) : !delivery.retryBlock ? (
+            <button type="button" className={buttonClass()} disabled={isRetrying} onClick={onRetry}>
+              Try again
+            </button>
           ) : null}
         </div>
       ) : null}
