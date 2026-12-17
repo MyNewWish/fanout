@@ -6,8 +6,8 @@
  * entries. Nothing else writes to the activity table.
  */
 import type { MiddlewareHandler } from "hono";
-import type { ActivityAction, ActivityEntry, ActivityOutcome, ActivityTargetKind, ActivityVia, Page } from "../../shared/api";
-import type { ActivityEntryId, JsonObject } from "../../shared/domain";
+import type { ActivityAction, ActivityEntry, ActivityOutcome, ActivitySource, ActivityTarget, ActivityTargetKind, ActivityVia, Page } from "../../shared/api";
+import type { Account, ActivityEntryId, JsonObject, ProviderId } from "../../shared/domain";
 import type { AppEnv } from "../http/app-env";
 
 /** How long entries are kept before the cron deletes them. */
@@ -18,22 +18,16 @@ const PAGE_SIZE = 50;
 const MAX_USER_AGENT_LENGTH = 200;
 
 /** Who did an action and how it arrived: the same for every entry one request writes. */
-export interface Actor {
+export interface Actor extends ActivitySource {
   /** Lowercased. */
   email: string;
-  via: ActivityVia;
-  /** The OAuth client ID and name; null for the dashboard. */
-  clientId: string | null;
-  clientName: string | null;
-  ip: string | null;
-  country: string | null;
-  userAgent: string | null;
 }
 
 /** What an action did, for record. */
 export interface ActivityInput {
   action: ActivityAction;
-  target?: { kind: ActivityTargetKind; id?: string; label?: string };
+  /** The target; an id or label left out is stored as null. */
+  target?: Pick<ActivityTarget, "kind"> & Partial<ActivityTarget>;
   detail?: JsonObject;
   /** Defaults to ok. */
   outcome?: ActivityOutcome;
@@ -59,6 +53,8 @@ interface ActivityRow {
   user_agent: string | null;
   outcome: ActivityOutcome;
   failure: string | null;
+  /** 1 when the target Post or Account no longer exists; computed by the list query. */
+  is_target_deleted: number;
 }
 
 /**
@@ -120,6 +116,13 @@ export async function recordActivity(db: D1Database, actor: Actor, input: Activi
   }
 }
 
+/** Records one account_connect entry per Account a connection saved, as both ways of connecting do. */
+export async function recordAccountsConnected(db: D1Database, actor: Actor, providerId: ProviderId, accounts: Account[]): Promise<void> {
+  for (const account of accounts) {
+    await recordActivity(db, actor, { action: "account_connect", target: { kind: "account", id: account.id, label: account.label }, detail: { providerId } });
+  }
+}
+
 function toActivityEntry(row: ActivityRow): ActivityEntry {
   return {
     id: String(row.id) as ActivityEntryId,
@@ -128,9 +131,8 @@ function toActivityEntry(row: ActivityRow): ActivityEntry {
     clientId: row.client_id,
     clientName: row.client_name,
     action: row.action,
-    targetKind: row.target_kind,
-    targetId: row.target_id,
-    targetLabel: row.target_label,
+    target: row.target_kind ? { kind: row.target_kind, id: row.target_id, label: row.target_label } : null,
+    isTargetDeleted: row.is_target_deleted === 1,
     detail: row.detail ? (JSON.parse(row.detail) as JsonObject) : null,
     ip: row.ip,
     country: row.country,
@@ -144,7 +146,14 @@ function toActivityEntry(row: ActivityRow): ActivityEntry {
 export async function listActivity(db: D1Database, email: string, cursor: string | undefined): Promise<Page<ActivityEntry>> {
   const beforeId = cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER;
   const { results } = await db
-    .prepare("SELECT * FROM activity WHERE email = ? AND id < ? ORDER BY id DESC LIMIT ?")
+    .prepare(
+      `SELECT activity.*, CASE
+         WHEN target_id IS NULL THEN 0
+         WHEN target_kind = 'post' THEN NOT EXISTS (SELECT 1 FROM posts WHERE posts.id = activity.target_id)
+         WHEN target_kind = 'account' THEN NOT EXISTS (SELECT 1 FROM accounts WHERE accounts.id = activity.target_id)
+         ELSE 0 END AS is_target_deleted
+       FROM activity WHERE email = ? AND id < ? ORDER BY id DESC LIMIT ?`,
+    )
     .bind(email.toLowerCase(), Number.isFinite(beforeId) ? beforeId : Number.MAX_SAFE_INTEGER, PAGE_SIZE + 1)
     .all<ActivityRow>();
   const rows = results.slice(0, PAGE_SIZE);

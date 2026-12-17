@@ -3,7 +3,7 @@
 
 /** /api/providers: the Providers grid, the setup wizard and connecting Accounts. */
 import { Hono } from "hono";
-import { recordActivity } from "../activity/activity-log";
+import { recordAccountsConnected, recordActivity } from "../activity/activity-log";
 import type { ProviderDetail, ProviderSummary } from "../../shared/api";
 import type { FieldValues } from "../../shared/provider-data";
 import { countAccountsByProvider, saveConnectedAccounts, toAccountSummary } from "../accounts/account-store";
@@ -124,9 +124,7 @@ providerRoutes.post("/:providerId/connect", async (c) => {
     return createProviderErrorResponse(error);
   }
   const accounts = await saveConnectedAccounts(c.env, provider, connected);
-  for (const account of accounts) {
-    await recordActivity(c.env.DB, c.get("actor"), { action: "account_connect", target: { kind: "account", id: account.id, label: account.label }, detail: { providerId: provider.id } });
-  }
+  await recordAccountsConnected(c.env.DB, c.get("actor"), provider.id, accounts);
   const now = Date.now();
   return c.json({ accounts: await Promise.all(accounts.map((a) => toAccountSummary(c.env.DB, a, now))) });
 });

@@ -40,36 +40,36 @@ export function isAppRejectionCode(code: string): boolean {
 /** Thrown when the provider answers with an OAuth error code; `code` is the provider's own and holds no secret. */
 export class SignInProviderCodeError extends SignInProviderError {
   constructor(
-    what: string,
+    endpointName: string,
     readonly code: string,
   ) {
-    super(`${what} answered ${code}`);
+    super(`${endpointName} answered ${code}`);
   }
 }
 
 /** Calls the provider; a network failure becomes a SignInProviderError. */
-async function send(what: string, url: string, init: RequestInit): Promise<Response> {
+async function send(endpointName: string, url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
   } catch (error) {
-    throw new SignInProviderError(`${what} couldn't be reached: ${error instanceof Error ? error.message : String(error)}`);
+    throw new SignInProviderError(`${endpointName} couldn't be reached: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
 /** Calls one of the provider's APIs and reads its JSON answer. */
-async function fetchJson<T>(what: string, url: string, init: RequestInit): Promise<T> {
-  const response = await send(what, url, init);
-  if (!response.ok) throw new SignInProviderError(`${what} answered ${response.status}`);
+async function fetchJson<T>(endpointName: string, url: string, init: RequestInit): Promise<T> {
+  const response = await send(endpointName, url, init);
+  if (!response.ok) throw new SignInProviderError(`${endpointName} answered ${response.status}`);
   return (await response.json()) as T;
 }
 
 /** Exchanges the code for an access token. GitHub reports errors with 200 and an `error` field, Google with an error status and body. */
-async function fetchAccessToken(what: string, url: string, body: URLSearchParams, headers: Record<string, string>): Promise<string> {
-  const response = await send(what, url, { method: "POST", headers: { ...headers, "content-type": "application/x-www-form-urlencoded" }, body });
+async function fetchAccessToken(endpointName: string, url: string, body: URLSearchParams, headers: Record<string, string>): Promise<string> {
+  const response = await send(endpointName, url, { method: "POST", headers: { ...headers, "content-type": "application/x-www-form-urlencoded" }, body });
   const answer = (await response.json().catch(() => null)) as { access_token?: unknown; error?: unknown } | null;
-  if (typeof answer?.error === "string") throw new SignInProviderCodeError(what, answer.error);
-  if (!response.ok) throw new SignInProviderError(`${what} answered ${response.status}`);
-  if (typeof answer?.access_token !== "string" || !answer.access_token) throw new SignInProviderError(`${what} returned no access token`);
+  if (typeof answer?.error === "string") throw new SignInProviderCodeError(endpointName, answer.error);
+  if (!response.ok) throw new SignInProviderError(`${endpointName} answered ${response.status}`);
+  if (typeof answer?.access_token !== "string" || !answer.access_token) throw new SignInProviderError(`${endpointName} returned no access token`);
   return answer.access_token;
 }
 

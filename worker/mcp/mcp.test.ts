@@ -259,8 +259,7 @@ describe("Activity", () => {
         via: "mcp",
         clientId,
         clientName: "Claude",
-        targetKind: "post",
-        targetId: (created.value as PostDetail).post.id,
+        target: { kind: "post", id: (created.value as PostDetail).post.id, label: null },
         detail: { mode: "draft", accountIds: [account.id] },
         outcome: "ok",
       }),
@@ -308,8 +307,8 @@ describe("Activity", () => {
     const missing = await callTool(client, "delete_post", { postId: "post_gone" });
 
     expect(await readMcpActivity()).toEqual([
-      expect.objectContaining({ action: "post_create", clientName: "Cursor", targetId: null, detail: { mode: "now", accountIds: [account.id] }, outcome: "failed", failure: refused.value }),
-      expect.objectContaining({ action: "post_delete", targetId: "post_gone", outcome: "failed", failure: missing.value }),
+      expect.objectContaining({ action: "post_create", clientName: "Cursor", target: { kind: "post", id: null, label: null }, detail: { mode: "now", accountIds: [account.id] }, outcome: "failed", failure: refused.value }),
+      expect.objectContaining({ action: "post_delete", target: { kind: "post", id: "post_gone", label: null }, outcome: "failed", failure: missing.value }),
     ]);
     expect(refused.value).toContain("300");
   });
@@ -384,7 +383,7 @@ describe("Activity", () => {
       const targetId = await STATE_CHANGING_CALLS[name]!.call(client);
       const added = (await readMcpActivity()).slice(before);
 
-      expect(added, name).toEqual([expect.objectContaining({ action: STATE_CHANGING_CALLS[name]!.action, targetId, via: "mcp", clientId, clientName: "Claude" })]);
+      expect(added, name).toEqual([expect.objectContaining({ action: STATE_CHANGING_CALLS[name]!.action, target: expect.objectContaining({ id: targetId }), via: "mcp", clientId, clientName: "Claude" })]);
     }
   });
 
@@ -396,7 +395,7 @@ describe("Activity", () => {
 
     expect(response.status).toBe(200);
     expect(await readMcpActivity()).toEqual([
-      expect.objectContaining({ action: "media_upload", via: "mcp", clientId, clientName: "Claude", targetKind: "media", targetId: mediaId, detail: { type: "image/png", sizeBytes: 2048 }, ip: "198.51.100.4", outcome: "ok" }),
+      expect.objectContaining({ action: "media_upload", via: "mcp", clientId, clientName: "Claude", target: { kind: "media", id: mediaId, label: null }, detail: { type: "image/png", sizeBytes: 2048 }, ip: "198.51.100.4", outcome: "ok" }),
     ]);
   });
 

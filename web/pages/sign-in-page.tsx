@@ -3,7 +3,7 @@
 
 /** Sign in with GitHub or Google; explains why a sign-in was refused. */
 import { useLocation, useSearchParams } from "react-router";
-import { SIGN_IN_PROVIDERS, type SetupState, type SignInProvider } from "../../shared/api";
+import { SIGN_IN_APPS, SIGN_IN_PROVIDERS, type SetupState, type SignInProvider } from "../../shared/api";
 import { Footer, GitHubIcon } from "../components/footer";
 import { Logo, Notice } from "../components/ui";
 
@@ -15,12 +15,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   denied: "Sign-in was cancelled.",
   failed: "GitHub or Google didn't answer properly. Try again in a moment.",
   app_rejected: "GitHub or Google rejected this instance's sign-in app, so trying again won't help. The owner should check its AUTH_ variables.",
-};
-
-/** The provider's name and the two Worker secrets that hold its sign-in app. */
-const SIGN_IN_APPS: Record<SignInProvider, { name: string; idVariable: string; secretVariable: string }> = {
-  github: { name: "GitHub", idVariable: "AUTH_GITHUB_ID", secretVariable: "AUTH_GITHUB_SECRET" },
-  google: { name: "Google", idVariable: "AUTH_GOOGLE_ID", secretVariable: "AUTH_GOOGLE_SECRET" },
 };
 
 /** What `app_rejected` means: retrying won't help until the owner fixes the sign-in app's settings. */

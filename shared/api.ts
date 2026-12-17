@@ -241,24 +241,35 @@ export const ACTIVITY_OUTCOMES = ["ok", "failed"] as const;
 /** Whether the action worked. */
 export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
 
-/** One action in the signed-in user's own Activity. */
-export interface ActivityEntry {
-  id: ActivityEntryId;
-  at: Millis;
+/** How an action arrived and from where: the same for every entry one request writes. */
+export interface ActivitySource {
   via: ActivityVia;
   /** The AI client's OAuth client ID and name; null for the dashboard. */
   clientId: string | null;
   clientName: string | null;
-  action: ActivityAction;
-  targetKind: ActivityTargetKind | null;
-  targetId: string | null;
-  /** The target's name when the entry was written, kept after the target is deleted. */
-  targetLabel: string | null;
-  /** Action-specific facts, such as the Post mode or the changed settings' names. */
-  detail: JsonObject | null;
   ip: string | null;
   country: string | null;
   userAgent: string | null;
+}
+
+/** What an Activity entry is about. */
+export interface ActivityTarget {
+  kind: ActivityTargetKind;
+  id: string | null;
+  /** The target's name when the entry was written, kept after the target is deleted. */
+  label: string | null;
+}
+
+/** One action in the signed-in user's own Activity. */
+export interface ActivityEntry extends ActivitySource {
+  id: ActivityEntryId;
+  at: Millis;
+  action: ActivityAction;
+  target: ActivityTarget | null;
+  /** True when the target is a Post or Account that no longer exists, so there's nothing to open. */
+  isTargetDeleted: boolean;
+  /** Action-specific facts, such as the Post mode or the changed settings' names. */
+  detail: JsonObject | null;
   outcome: ActivityOutcome;
   /** A short reason when the outcome is failed. */
   failure: string | null;
@@ -268,6 +279,25 @@ export interface ActivityEntry {
 export const SIGN_IN_PROVIDERS = ["github", "google"] as const;
 /** A service people sign in with. */
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
+
+/** A sign-in provider's name and the two Worker secrets that hold its sign-in app. */
+export interface SignInApp {
+  name: string;
+  idVariable: string;
+  secretVariable: string;
+}
+
+/** Each sign-in provider's sign-in app. */
+export const SIGN_IN_APPS = {
+  github: { name: "GitHub", idVariable: "AUTH_GITHUB_ID", secretVariable: "AUTH_GITHUB_SECRET" },
+  google: { name: "Google", idVariable: "AUTH_GOOGLE_ID", secretVariable: "AUTH_GOOGLE_SECRET" },
+} as const satisfies Record<SignInProvider, SignInApp>;
+
+/** Where Worker secrets are set in the Cloudflare dashboard. */
+export const CLOUDFLARE_SECRETS_PATH = "Workers & Pages › fanout › Settings › Variables and Secrets";
+
+/** An ENCRYPTION_KEY shorter than this is weak (32 random bytes encode to 44 base64 characters). */
+export const MIN_ENCRYPTION_KEY_LENGTH = 32;
 
 /** Whether sign-in works yet; before it does, only the public setup page is shown. */
 export interface SetupState {
@@ -288,8 +318,25 @@ export const CONFIGURATION_PROBLEM_SEVERITIES = ["blocking", "warning"] as const
 /** One of CONFIGURATION_PROBLEM_SEVERITIES. */
 export type ConfigurationProblemSeverity = (typeof CONFIGURATION_PROBLEM_SEVERITIES)[number];
 
+/** What kind of configuration problem it is: stable, unlike the message. */
+export const CONFIGURATION_PROBLEM_CODES = [
+  "binding_missing",
+  "allowlist_missing",
+  "email_list_invalid",
+  "encryption_key_missing",
+  "encryption_key_weak",
+  "key_mismatch",
+  "sign_in_app_missing",
+  "sign_in_app_incomplete",
+  "email_incomplete",
+  "email_from_invalid",
+] as const;
+/** One of CONFIGURATION_PROBLEM_CODES. */
+export type ConfigurationProblemCode = (typeof CONFIGURATION_PROBLEM_CODES)[number];
+
 /** A Worker variable, secret or binding that is missing or wrong. Never includes the value. */
 export interface ConfigurationProblem {
+  code: ConfigurationProblemCode;
   /** The variable's or binding's name. */
   variable: string;
   severity: ConfigurationProblemSeverity;
