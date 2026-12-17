@@ -175,6 +175,23 @@ describe("a weak ENCRYPTION_KEY", () => {
     expect(setup.configurationProblems).toEqual([expect.objectContaining({ variable: "ENCRYPTION_KEY", severity: "blocking" })]);
   });
 
+  it("lets a fresh deploy start with no ALLOWED_EMAILS or ENCRYPTION_KEY: locked, with both named and a key offered", async () => {
+    const env = createFakeEnv();
+    Object.assign(env, { ALLOWED_EMAILS: undefined, ENCRYPTION_KEY: undefined });
+
+    const setup = await readSetup(env);
+    const session = await worker.fetch(new Request(`${ORIGIN}/api/session`), env, createFakeContext());
+    const signIn = await worker.fetch(new Request(`${ORIGIN}/auth/github/start`, { redirect: "manual" }), env, createFakeContext());
+
+    expect(setup.isSignInConfigured).toBe(false);
+    expect(setup.needsEncryptionKey).toBe(true);
+    expect(setup.configurationProblems.map((problem) => problem.code)).toEqual(
+      expect.arrayContaining(["allowlist_missing", "encryption_key_missing", "sign_in_app_missing"]),
+    );
+    expect(await session.json()).toMatchObject({ isSignedIn: false });
+    expect(signIn.headers.get("location")).toBe("/");
+  });
+
   it("asks the setup page to offer a new key when the key is missing or weak on a fresh instance", async () => {
     const env = createWorkingEnv();
     expect((await readSetup(env)).needsEncryptionKey).toBe(false);

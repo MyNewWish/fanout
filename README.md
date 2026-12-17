@@ -18,18 +18,9 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, R2 bucket and KV namespace for you, and asks for two values:
+The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, R2 bucket and KV namespace for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
 
-- **ALLOWED_EMAILS**: who may sign in, separated by commas (not semicolons or new lines).
-- **ENCRYPTION_KEY**: a random key of at least 32 characters. It protects every saved login and Provider App secret and signs Media links.
-
-To make a strong key, use any of these:
-
-- Without a terminal, type any placeholder in the Deploy button's form. While the key is missing or shorter than 32 characters, your Fanout's setup page offers a freshly generated one, made in your browser, with a **Copy** button. Save it as the secret `ENCRYPTION_KEY` in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**.
-- With the repo cloned: `npm run generate-key` (any OS, no `openssl` needed).
-- `openssl rand -base64 32`.
-
-Keep the key safe. Changing it later means reconnecting each Account and saving each Provider App again; if it changes by mistake, putting the old key back fixes everything.
+**Before you click: enable R2.** Open **dash.cloudflare.com › R2 Object Storage** once and enable it. It's $0 within the free tier, but Cloudflare asks for a payment method, and until R2 is enabled the deploy fails with `R2 bucket 'fanout-media' not found`. R2 keeps working past its free tier and bills the extra rather than stopping; Fanout deletes Media once it's published, so personal use stays far below it.
 
 ### Or from a terminal
 
@@ -46,16 +37,30 @@ npm run setup
 
 ### After deploying
 
-1. **Sign-in.** Open your Fanout's URL. Until a sign-in app exists, it shows a setup page with the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as the secrets `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**.
+1. **Secrets.** Open your Fanout's URL. Until it's set up, it shows a setup page listing what's missing. In the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**, add these as secrets:
+   - **`ALLOWED_EMAILS`**: who may sign in, separated by commas (not semicolons or new lines).
+   - **`ENCRYPTION_KEY`**: a random key of at least 32 characters. It protects every saved login and Provider App secret and signs Media links. The setup page offers one, made in your browser, with a **Copy** button. With the repo cloned, `npm run generate-key` makes one too (any OS), or use `openssl rand -base64 32`. Keep it safe: changing it later means reconnecting each Account and saving each Provider App again. If it changes by mistake, putting the old key back fixes everything.
+   - **A sign-in app**: the setup page shows the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`).
+
+   Until `ALLOWED_EMAILS`, `ENCRYPTION_KEY` and a sign-in app are all set, nobody can sign in: a new instance is locked, not open.
 2. **Networks.** Sign in and open **Providers**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
 3. **Notification emails (optional).** With a domain on Cloudflare, see **Settings › Notification emails** and [Configuration](#configuration).
 4. **Check it.** `npm run smoke -- https://<your-fanout>` checks the dashboard, the sign-in wall and the MCP server. With `FANOUT_SESSION` (your session cookie, `name=value`) it also authorises an MCP client and revokes it again. With `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` for a test account, it also publishes one post.
+
+### Deploying again
+
+Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket, the KV namespace and the Durable Objects with their data, and keep your secrets. The Worker upgrades the database itself on the first request after a deploy (and on each cron run): it applies only the migrations not yet recorded in the database's `d1_migrations` table, each exactly once.
+
+### If a deploy fails
+
+- **`R2 bucket 'fanout-media' not found`**: R2 isn't enabled yet. Enable it under **R2 Object Storage**, create a bucket named `fanout-media` there if the retry still fails, then retry the deployment.
+- **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded, so the retry can't tell the namespace is its own. Delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), or run `npx wrangler kv namespace delete --namespace-id <its id>`, then retry. Don't put its ID into `wrangler.jsonc`. After one successful deploy this can't happen again.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 
 ## Configuration
 
-Fanout is configured with Worker variables and secrets (set in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**) and the bindings in `wrangler.jsonc`. It checks all of them on every request and every cron run. Each **configuration problem** names the variable, says what's wrong and how to fix it, and is either:
+Fanout is configured with Worker variables and secrets (all set after the first deploy, in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**) and the bindings in `wrangler.jsonc`. It checks all of them on every request and every cron run. Each **configuration problem** names the variable, says what's wrong and how to fix it, and is either:
 
 - **blocking**: shown on the public setup page, which is all your Fanout shows until it's fixed, and nobody can sign in; or
 - **a warning**: shown in a banner in the dashboard, to signed-in users only, while Fanout keeps running.
@@ -64,8 +69,8 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 
 | Name | Required | Format | When it's wrong | Where Fanout reports it |
 |---|---|---|---|---|
-| `ALLOWED_EMAILS` | Yes | Email addresses separated by commas | Empty, separated by `;` or new lines, or an entry that isn't an email address: blocking, because nobody could sign in | Setup page, log |
-| `ENCRYPTION_KEY` | Yes | At least 32 random characters, from the setup page, `npm run generate-key` or `openssl rand -base64 32` | Missing: blocking. Too short: blocking on a fresh instance, a warning once Accounts or Provider Apps are saved (changing it means reconnecting them) | Setup page or banner, log |
+| `ALLOWED_EMAILS` | Yes, set after the first deploy | Email addresses separated by commas | Empty, separated by `;` or new lines, or an entry that isn't an email address: blocking, because nobody could sign in | Setup page, log |
+| `ENCRYPTION_KEY` | Yes, set after the first deploy | At least 32 random characters, from the setup page, `npm run generate-key` or `openssl rand -base64 32` | Missing: blocking. Too short: blocking on a fresh instance, a warning once Accounts or Provider Apps are saved (changing it means reconnecting them) | Setup page or banner, log |
 | `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Provider App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | One complete pair, GitHub or Google | The Client ID and a client secret of a GitHub OAuth App | No complete pair: blocking. Only one half set: blocking if Google isn't set up, otherwise a warning (the GitHub button is hidden). Rejected by GitHub (wrong secret or callback URL): the sign-in page says so and names both variables | Setup page or banner, sign-in page, log |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | One complete pair, GitHub or Google | The client ID and secret of a Google OAuth client of type Web application | As for GitHub | Setup page or banner, sign-in page, log |
