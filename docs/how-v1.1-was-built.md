@@ -1,5 +1,9 @@
 # How Fanout v1.1 was built: security hardening and scan fixes
 
+![Claude Code usage for the v1.1 session: estimated cost $18.56, 41 min of API time over 1 h 10 min of wall time](images/v1.1-cost.png)
+
+**Cost: $18.56** (Claude Code's estimate), about a fifth of v0.1.0's $91.03. Almost all of it is Opus 5.5: 268.2 k output tokens, 34.7 M cache reads, 1.1 M cache writes, $18.53. Haiku 5.5 cost $0.03. API time was 41 min, over 1 h 10 min of wall time. The screenshot was taken while the last background agent was still running, so the final figure is slightly higher.
+
 v1.1 is a security release. It started as a review of v0.1.0 ("can anybody break in and steal my data?") and ended with two new features that close the gaps the review found. Like v0.1.0 ([how it was built](how-it-was-built.md)), Claude Code wrote, tested and reviewed all of it. I asked questions and made the decisions.
 
 ## Why it was needed
@@ -102,7 +106,7 @@ The agents together ran for about **69 minutes**, mostly at the same time:
 
 They used about **1.1 M tokens**, on top of the lead session.
 
-**Cost:** _see the session cost screenshot (`cost2.png`); fill in the total here._
+**Cost:** $18.56, as estimated by Claude Code (screenshot at the top). That is about a fifth of v0.1.0's $91.03, for a release that added about 3,200 lines and 89 tests.
 
 ## What isn't done
 
