@@ -60,6 +60,7 @@ export class FakeR2Bucket {
       range,
       httpEtag: `"${key}"`,
       body: new Response(slice).body!,
+      arrayBuffer: async () => slice.buffer,
       writeHttpMetadata: (headers: Headers) => {
         if (stored.contentType) headers.set("content-type", stored.contentType);
       },

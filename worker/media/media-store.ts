@@ -102,6 +102,22 @@ export async function storeThumbnail(env: Env, mediaId: MediaId, type: string, b
   return { ...row, thumbnail_key: key };
 }
 
+/** Copies a stored file and its thumbnail as a new upload, for a duplicated Post. */
+export async function copyMedia(env: Env, row: MediaRow): Promise<MediaRow> {
+  const object = await env.MEDIA.get(row.r2_key);
+  if (!object) throw new MediaRejectedError(`${row.filename} is missing from storage.`);
+  const copy = await storeUpload(env, object.body, {
+    type: row.type,
+    sizeBytes: row.size_bytes,
+    filename: row.filename,
+    durationMs: row.duration_ms,
+    width: row.width,
+    height: row.height,
+  });
+  const thumbnail = row.thumbnail_key ? await env.MEDIA.get(row.thumbnail_key) : null;
+  return thumbnail ? ((await storeThumbnail(env, copy.id as MediaId, "image/webp", await thumbnail.arrayBuffer())) ?? copy) : copy;
+}
+
 /** One media row, or null. */
 export async function findMediaRow(db: D1Database, id: MediaId): Promise<MediaRow | null> {
   return db.prepare("SELECT * FROM media WHERE id = ?").bind(id).first<MediaRow>();

@@ -14,6 +14,7 @@ import { postRoutes } from "./api/post-routes";
 import { providerRoutes } from "./api/provider-routes";
 import { settingsRoutes } from "./api/settings-routes";
 import { rearmLostDeliveries } from "./scheduler/run-delivery";
+import { sweepMedia } from "./media/media-cleanup";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
@@ -72,5 +73,6 @@ export default {
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await rearmLostDeliveries(env, now);
+    await sweepMedia(env, now);
   },
 } satisfies ExportedHandler<Env>;

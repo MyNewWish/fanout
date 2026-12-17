@@ -10,7 +10,7 @@ import { callApi, useApi } from "../api";
 import { BackLinkPage } from "../components/back-link-page";
 import { MediaTile } from "../components/media-tile";
 import { DeliveryStatusPill } from "../components/post-status";
-import { buttonClass, Card, Notice } from "../components/ui";
+import { buttonClass, Card, Notice, Pill } from "../components/ui";
 import { formatTime, formatWhen, summarizeText } from "../format";
 import { describeMediaCount, fillMissingThumbnail } from "../media";
 import { useBootstrap } from "../session";
@@ -78,6 +78,13 @@ function PostView({ detail }: { detail: PostDetail }) {
         ? `Posted ${formatWhen(post.publishedAt, timezone).replace(/^Today,/, "today at").replace(/^Yesterday,/, "yesterday at")} · ${publishedCount} of ${deliveries.length} accounts`
         : `Created ${formatWhen(post.createdAt, timezone)}`;
 
+  async function duplicate() {
+    const isMediaGone = detail.media.some((m) => m.deletedAt !== null);
+    if (isMediaGone && !window.confirm("The files were deleted from Fanout after posting. Make a draft with the text and accounts only? You can attach the files again.")) return;
+    const copy = await callApi("POST /api/posts/:postId/duplicate", { params: { postId: post.id }, body: { shouldCopyMedia: !isMediaGone } });
+    await navigate(`/posts/${copy.post.id}/edit`);
+  }
+
   async function remove() {
     const isLive = publishedCount > 0;
     const question = isLive ? "Delete this post from Fanout? It stays on the networks where it was posted." : "Delete this post?";
@@ -99,6 +106,9 @@ function PostView({ detail }: { detail: PostDetail }) {
               Edit
             </Link>
           ) : null}
+          <button type="button" className={buttonClass()} onClick={() => void duplicate()}>
+            Duplicate
+          </button>
           <button type="button" className={buttonClass("danger")} onClick={() => void remove()}>
             Delete
           </button>
@@ -157,8 +167,10 @@ function DeliveryLine({ delivery }: { delivery: Delivery }) {
   const provider = bootstrap.providers.find((p) => p.id === delivery.providerId);
   const account = bootstrap.accounts.find((a) => a.id === delivery.accountId);
   const name = provider?.name ?? delivery.providerId;
-  const line =
-    delivery.status === "published"
+  const isMediaGone = delivery.status === "failed" && delivery.retryBlock === "media_deleted";
+  const line = isMediaGone
+    ? "Can't retry"
+    : delivery.status === "published"
       ? `Posted ${formatTime(delivery.updatedAt, timezone)}`
       : delivery.status === "failed"
         ? `Failed after ${delivery.attemptCount} attempt${delivery.attemptCount === 1 ? "" : "s"}`
@@ -175,7 +187,7 @@ function DeliveryLine({ delivery }: { delivery: Delivery }) {
         </b>
         <span className="text-muted text-[13px]">{line}</span>
       </span>
-      <DeliveryStatusPill status={delivery.status} />
+      {isMediaGone ? <Pill tone="warn">Media deleted</Pill> : <DeliveryStatusPill status={delivery.status} />}
       {delivery.status === "published" && delivery.url ? (
         <a href={delivery.url} target="_blank" rel="noreferrer" className="text-accent text-sm font-semibold">
           View on {name} ↗
@@ -184,7 +196,13 @@ function DeliveryLine({ delivery }: { delivery: Delivery }) {
       {delivery.status === "failed" && delivery.error ? (
         <div className="flex basis-full flex-wrap items-center gap-3">
           <span className="text-muted flex-[1_1_300px] text-sm">
-            {name} said: <i>“{delivery.error.message}”</i>
+            {isMediaGone ? (
+              "The files were deleted from Fanout after the other accounts posted it. Duplicate the post and add the files again."
+            ) : (
+              <>
+                {name} said: <i>“{delivery.error.message}”</i>
+              </>
+            )}
           </span>
           {delivery.retryBlock === "needs_reconnect" ? (
             <Link to={`/providers/${delivery.providerId}`} className={buttonClass()}>

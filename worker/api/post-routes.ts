@@ -8,9 +8,10 @@ import { POST_STATUSES, type AccountId, type PostId, type PostStatus } from "../
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
-import { createPost, PostRejectedError, updatePost } from "../posts/create-post";
+import { createPost, duplicatePost, PostRejectedError, updatePost } from "../posts/create-post";
 import { deletePostRows, findPostRow, listDeliveryIds, listPostSummaries, readPostDetail } from "../posts/post-store";
 import { cancelDelivery } from "../scheduler/delivery-alarm";
+import { deleteAllPostMedia } from "../media/media-cleanup";
 
 /** The /api/posts routes; signed in. */
 export const postRoutes = new Hono<AppEnv>();
@@ -61,12 +62,23 @@ postRoutes.patch("/:postId", async (c) => {
   }
 });
 
+postRoutes.post("/:postId/duplicate", async (c) => {
+  const body = await readJsonObject(c.req.raw);
+  try {
+    return c.json(await duplicatePost(c.env, c.req.param("postId") as PostId, body?.shouldCopyMedia === true, new URL(c.req.url).origin));
+  } catch (error) {
+    if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
+    throw error;
+  }
+});
+
 postRoutes.delete("/:postId", async (c) => {
   const postId = c.req.param("postId") as PostId;
   if (!(await findPostRow(c.env.DB, postId))) return createErrorResponse("not_found", "No such post.");
   const deliveryIds = await listDeliveryIds(c.env.DB, postId);
   // Rows first: an alarm that fires meanwhile finds nothing to do.
   await deletePostRows(c.env.DB, postId);
+  await deleteAllPostMedia(c.env, postId);
   await Promise.all(deliveryIds.map((id) => cancelDelivery(c.env, id).catch((error: unknown) => console.error(`Couldn't cancel delivery ${id}:`, error))));
   return c.body(null, 204);
 });

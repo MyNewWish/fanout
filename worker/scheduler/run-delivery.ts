@@ -10,6 +10,7 @@ import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId } from ".
 import { markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
 import type { Env } from "../env";
 import type { StepResult } from "../provider";
+import { deleteMediaIfPublished } from "../media/media-cleanup";
 import { createMediaHandles, listMediaRows } from "../media/media-store";
 import { findProvider } from "../providers/registry";
 import { readSetting } from "../settings";
@@ -137,6 +138,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
         addPostEvent(db, { postId, deliveryId, type: "published", message: `Posted to ${target}`, at }),
         ...refreshPostStatus(db, postId, at),
       ]);
+      await deleteMediaIfPublished(env, postId, at);
       return null;
     case "wait":
       await db

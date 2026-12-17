@@ -13,7 +13,7 @@ import type { AccountId, DeliveryId, JsonObject, MediaId, PostId, ProviderId, Sc
 import { findAccount } from "../accounts/account-store";
 import type { Env } from "../env";
 import { createId } from "../ids";
-import { listMediaRows, toMediaFacts } from "../media/media-store";
+import { copyMedia, listMediaRows, toMediaFacts } from "../media/media-store";
 import type { AnyProvider } from "../provider";
 import { findProvider } from "../providers/registry";
 import { armDelivery, cancelDelivery } from "../scheduler/delivery-alarm";
@@ -264,4 +264,29 @@ export async function updatePost(env: Env, postId: PostId, patch: Partial<PostIn
   await Promise.all(oldDeliveryIds.map((id) => cancelDelivery(env, id).catch((error: unknown) => console.error(`Couldn't cancel delivery ${id}:`, error))));
   await armAll(env, deliveryIdsToArm, plan.runAt);
   return (await readPostDetail(env, postId, origin))!;
+}
+
+/**
+ * A new draft with a Post's text, Accounts and options. Files are copied only when asked; once deleted
+ * they can't be (media_deleted), and the user posts again without them. Throws PostRejectedError.
+ */
+export async function duplicatePost(env: Env, postId: PostId, shouldCopyMedia: boolean, origin: string): Promise<PostDetail> {
+  const original = await readPostDetail(env, postId, origin);
+  if (!original) throw new PostRejectedError("not_found", "No such post.");
+  const { post, deliveries } = original;
+  if (shouldCopyMedia && original.media.some((m) => m.deletedAt !== null)) {
+    throw new PostRejectedError("media_deleted", "The files were deleted from Fanout after posting. Duplicate without them and attach them again.", "mediaIds");
+  }
+  const copies = shouldCopyMedia ? await Promise.all((await listMediaRows(env.DB, post.mediaIds)).map((row) => copyMedia(env, row))) : [];
+  const existingAccountIds = [];
+  for (const accountId of new Set(deliveries.map((d) => d.accountId))) if (await findAccount(env.DB, accountId)) existingAccountIds.push(accountId);
+  const input: PostInput = {
+    text: post.text,
+    textByProvider: post.textByProvider,
+    optionsByProvider: post.optionsByProvider,
+    accountIds: existingAccountIds,
+    mediaIds: copies.map((m) => m.id as MediaId),
+    schedule: { kind: "draft" },
+  };
+  return createPost(env, input, "web", origin);
 }
