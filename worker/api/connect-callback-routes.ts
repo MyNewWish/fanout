@@ -6,6 +6,7 @@
  * Fanout. Signed in (the session cookie travels on this top-level navigation); answers with redirects.
  */
 import { Hono } from "hono";
+import { buildActor, recordAccountsConnected } from "../activity/activity-log";
 import { saveConnectedAccounts } from "../accounts/account-store";
 import { readProviderApp } from "../accounts/provider-app-store";
 import { readSessionEmail } from "../auth/sessions";
@@ -28,7 +29,8 @@ connectCallbackRoutes.get("/:providerId/callback", async (c) => {
   if (!provider || provider.connect.kind !== "oauth") return c.redirect("/providers");
   const setupPath = `/providers/${provider.id}`;
   const fail = (message: string) => c.redirect(`${setupPath}?error=${encodeURIComponent(message)}`);
-  if (!(await readSessionEmail(c))) return c.redirect("/");
+  const email = await readSessionEmail(c);
+  if (!email) return c.redirect("/");
 
   const url = new URL(c.req.url);
   const stateToken = url.searchParams.get("state") ?? "";
@@ -56,6 +58,7 @@ connectCallbackRoutes.get("/:providerId/callback", async (c) => {
     });
     if (connected.length === 0) return fail(`${provider.name} found no account to connect.`);
     const accounts = await saveConnectedAccounts(c.env, provider, connected);
+    await recordAccountsConnected(c.env.DB, buildActor(c.req.raw, email), provider.id, accounts);
     return c.redirect(`${setupPath}?connected=${encodeURIComponent(accounts.map((a) => a.label).join(", "))}`);
   } catch (error) {
     if (error instanceof ProviderError) return fail(error.message);

@@ -4,6 +4,7 @@
 /** Server-side sessions: the cookie holds a random token; D1 holds its hash, the email and the expiry. */
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { isKeyMismatch, KeyMismatchError } from "../config/key-check";
 import { createRandomToken, hashSha256 } from "../crypto";
 import { createErrorResponse } from "../http/errors";
 import type { AppEnv } from "../http/app-env";
@@ -33,7 +34,7 @@ export async function startSession(c: Context<AppEnv>, email: string): Promise<v
 
 /** The email of the session in this request's cookie, if it is live and still allowed; ends it otherwise. */
 export async function readSessionEmail(c: Context<AppEnv>): Promise<string | null> {
-  if (!readSetupState(c.env, new URL(c.req.url).origin).isSignInConfigured) return null;
+  if (!(await readSetupState(c.env, new URL(c.req.url).origin)).isSignInConfigured) return null;
   const token = getCookie(c, SESSION_COOKIE, "host");
   if (!token) return null;
   const id = await hashSha256(token);
@@ -55,11 +56,18 @@ export async function endSession(c: Context<AppEnv>): Promise<void> {
   deleteCookie(c, SESSION_COOKIE, { prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Lax" });
 }
 
-/** Middleware for signed-in routes: 401 without a live, allowed session; sets `email` otherwise. */
+/**
+ * Middleware for signed-in routes: 401 without a live, allowed session (key_mismatch when a changed
+ * ENCRYPTION_KEY is why); sets `email` otherwise.
+ */
 export function requireSession(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const email = await readSessionEmail(c);
-    if (!email) return createErrorResponse("unauthenticated", "Sign in first.");
+    if (!email) {
+      const { configurationProblems } = await readSetupState(c.env, new URL(c.req.url).origin);
+      if (configurationProblems.some(isKeyMismatch)) throw new KeyMismatchError();
+      return createErrorResponse("unauthenticated", "Sign in first.");
+    }
     c.set("email", email);
     await next();
   };

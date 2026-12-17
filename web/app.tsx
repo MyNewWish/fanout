@@ -7,10 +7,12 @@
  */
 import { Navigate, Outlet, Route, Routes } from "react-router";
 import { useApi } from "./api";
+import { ConfigurationBanner } from "./components/configuration-banner";
 import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
 import { AccountsPage } from "./pages/accounts-page";
+import { ActivityPage } from "./pages/activity-page";
 import { ComposerPage, EditPostPage } from "./pages/composer-page";
 import { ConnectClientPage } from "./pages/connect-client-page";
 import { PostDetailPage } from "./pages/post-detail-page";
@@ -44,6 +46,7 @@ export function App() {
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
         <Route path="/connect-client" element={<ConnectClientPage />} />
         <Route path="/sign-in" element={<Navigate to="/" replace />} />
         <Route path="*" element={<ComingSoon />} />
@@ -61,6 +64,7 @@ function SignedInShell() {
     <BootstrapContext.Provider value={{ bootstrap: bootstrap.data, reloadBootstrap: bootstrap.reload }}>
       <div className="flex min-h-screen flex-col">
         <Nav email={bootstrap.data.user.email} unreadCount={bootstrap.data.unreadNotificationCount} />
+        <ConfigurationBanner problems={bootstrap.data.configurationProblems} />
         <main className="flex-1">
           <Outlet />
         </main>

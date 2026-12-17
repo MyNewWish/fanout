@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Pure helpers for scripts/setup.mjs, kept apart so they can be tested.
+// Helpers for scripts/setup.mjs and scripts/generate-key.mjs, kept apart so they can be tested.
+import { randomBytes } from "node:crypto";
 
 /**
  * How to start `npm` or `npx`. On Windows they are .cmd shims, which Node starts only through a shell.
@@ -64,4 +65,12 @@ export function planSecrets({ existingSecretNames, typedEmails }) {
     allowedEmails: typedEmails ? "typed" : "keep",
     encryptionKey: existingSecretNames.has("ENCRYPTION_KEY") ? "keep" : "generate",
   };
+}
+
+/**
+ * A new ENCRYPTION_KEY: 32 random bytes as base64 (44 characters), made with Node's crypto so it works on any OS.
+ * @returns {string}
+ */
+export function generateKey() {
+  return randomBytes(32).toString("base64");
 }

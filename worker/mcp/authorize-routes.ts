@@ -11,6 +11,7 @@ import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudfla
 import { Hono, type Context } from "hono";
 import type { McpClient, McpConsentRequest } from "../../shared/api";
 import type { McpClientId } from "../../shared/domain";
+import { recordActivity } from "../activity/activity-log";
 import { parseEmailList } from "../auth/allowlist";
 import { encodeBase64Url } from "../crypto";
 import type { AppEnv } from "../http/app-env";
@@ -71,6 +72,8 @@ mcpClientRoutes.post("/mcp-consent", async (c) => {
   try {
     if (body.decision === "deny") {
       const denied = await helpers.denyConsent(c.req.raw, body.handle);
+      const { clientName } = await helpers.describeConsent(denied.request);
+      await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_deny", target: { kind: "mcp_client", id: denied.request.clientId, label: clientName } });
       return Response.json({ redirectTo: denied.redirectTo }, { headers: withoutLocation(denied.headers) });
     }
     const approved = await helpers.approveConsent(c.req.raw, body.handle);
@@ -79,6 +82,7 @@ mcpClientRoutes.post("/mcp-consent", async (c) => {
     const props: McpProps = { email };
     const metadata: McpGrantMetadata = { clientName };
     const { redirectTo } = await helpers.completeAuthorization({ request: approved.request, userId: await toGrantUserId(email), metadata, scope: approved.request.scope, props });
+    await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_approve", target: { kind: "mcp_client", id: approved.request.clientId, label: clientName } });
     return Response.json({ redirectTo }, { headers: withoutLocation(approved.headers) });
   } catch (error) {
     if (error instanceof AuthorizationError) return createErrorResponse("validation", "This approval page expired, was already used, or was opened in another browser. Start connecting again from your AI app.");
@@ -127,5 +131,6 @@ mcpClientRoutes.delete("/mcp-clients/:mcpClientId", async (c) => {
   if (!client) return createErrorResponse("not_found", "No such client. It may already be revoked.");
   // Revoking the grant deletes its tokens too: the client is refused from its next call.
   await readHelpers(c).revokeGrant(client.id, client.userId);
+  await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_revoke", target: { kind: "mcp_client", id: client.oauthClientId, label: client.name } });
   return c.body(null, 204);
 });

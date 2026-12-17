@@ -7,14 +7,15 @@
  */
 import type { ProviderId } from "../../shared/domain";
 import type { Field, FieldValues } from "../../shared/provider-data";
-import { decryptJson, encryptJson } from "../crypto";
+import { encryptJson } from "../crypto";
+import { decryptSaved } from "../config/key-check";
 import type { Env } from "../env";
 import type { AnyProvider } from "../provider";
 
 /** The saved values of a Provider's app, or null when none is saved. */
 export async function readProviderApp(env: Env, providerId: ProviderId): Promise<FieldValues | null> {
   const row = await env.DB.prepare("SELECT values_encrypted FROM provider_apps WHERE provider_id = ?").bind(providerId).first<{ values_encrypted: string }>();
-  return row ? decryptJson<FieldValues>(env.ENCRYPTION_KEY, row.values_encrypted) : null;
+  return row ? decryptSaved<FieldValues>(env, row.values_encrypted) : null;
 }
 
 /** The app values a Provider's calls run with: the saved ones, or {} when it needs no app. */

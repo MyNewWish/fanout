@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Emails stored Notifications in batches, from the cron. A batch waits until its oldest alert is 10
+ * Emails stored Notifications in batches, from the cron. A batch waits until its oldest Notification is 10
  * minutes old, so a bad hour becomes a few emails rather than one per failure. A failed send is
  * retried on the next run.
  */
@@ -13,9 +13,9 @@ import { readSetting } from "../settings";
 import { readEmailStatus } from "../api/bootstrap";
 import type { NotificationRow } from "./notification-store";
 
-/** How long the first alert waits for others to join it. */
+/** How long the first Notification waits for others to join it. */
 export const EMAIL_BATCH_WINDOW_MS = 10 * 60_000;
-/** Alerts older than this are only shown in the dashboard: email switched on later doesn't replay history. */
+/** Notifications older than this are only shown in the dashboard: email switched on later doesn't replay history. */
 const MAX_EMAIL_AGE_MS = 86_400_000;
 const MAX_BATCH_SIZE = 50;
 
@@ -34,7 +34,7 @@ function toItem(row: NotificationRow): Notification {
   };
 }
 
-/** Sends the waiting alerts as one email when the oldest has waited the window. */
+/** Sends the waiting Notifications as one email when the oldest has waited the window. */
 export async function sendNotificationEmails(env: Env, notifier: Notifier, now: number): Promise<void> {
   if (!notifier.isEnabled) return;
   const { results } = await env.DB.prepare("SELECT * FROM notifications WHERE emailed_at IS NULL AND created_at > ? ORDER BY created_at, seq LIMIT ?")

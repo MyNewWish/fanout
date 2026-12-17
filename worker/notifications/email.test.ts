@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Optional email alerts through the Worker (seam 1): off without configuration, batched over 10
+// Optional Notification emails through the Worker (seam 1): off without configuration, batched over 10
 // minutes by the cron, and a Settings test email that explains what Cloudflare refused.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ApiError, Page, PostDetail, Settings } from "../../shared/api";
@@ -71,7 +71,7 @@ async function runCronAfter(ms: number): Promise<void> {
 }
 
 describe("without email configured", () => {
-  it("keeps alerts in the dashboard, sends nothing and reports no error", async () => {
+  it("keeps Notifications in the dashboard, sends nothing and reports no error", async () => {
     await failPost("Rye is back");
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -91,7 +91,7 @@ describe("without email configured", () => {
 describe("with email configured", () => {
   beforeEach(turnEmailOn);
 
-  it("waits 10 minutes, then sends every alert from that window in one email", async () => {
+  it("waits 10 minutes, then sends every Notification from that window in one email", async () => {
     const first = await failPost("Rye is back this Saturday");
     await runCronAfter(4 * MINUTE_MS);
     const early = email.sent.length;
@@ -102,7 +102,7 @@ describe("with email configured", () => {
 
     expect(early).toBe(0);
     expect(email.sent).toHaveLength(1);
-    expect(email.sent[0]).toMatchObject({ from: "alerts@ryeandco.pt", to: ["ana@example.com", "ops@ryeandco.pt"], subject: "Fanout: 2 alerts" });
+    expect(email.sent[0]).toMatchObject({ from: "alerts@ryeandco.pt", to: ["ana@example.com", "ops@ryeandco.pt"], subject: "Fanout: 2 Notifications" });
     expect(email.sent[0]?.text).toContain("Rye is back this Saturday");
     expect(email.sent[0]?.text).toContain("Sourdough class on Sunday");
     expect(email.sent[0]?.text).toContain("ana.bsky.social");

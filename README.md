@@ -7,10 +7,12 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 - Failed posts retry three times, then show in the dashboard (and by email, if you set it up). **Try again** makes one more attempt.
 - Only the email addresses you allow can sign in, with GitHub or Google.
 - AI assistants such as Claude connect at `https://<your-fanout>/mcp` and ask you to approve them in the browser.
+- The **Activity** page shows what you, and the AI assistants you approved, did in Fanout: sign-ins and every change, kept for 90 days.
+- Fanout checks its own configuration and says exactly which variable is wrong and how to fix it (see [Configuration](#configuration)).
 
-> **Status: v0.1.0, not tested in the real world yet.** Every feature passes its automated tests (317 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
+> **Status: v1.1, not tested in the real world yet.** Every feature passes its automated tests (406 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
 >
-> Fanout was specified, designed and built by Claude Code in one day, with a human only making decisions. [How it was built](docs/how-it-was-built.md).
+> Fanout was specified, designed and built by Claude Code, with a human only making decisions: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, and [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half.
 
 ## Deploy
 
@@ -18,8 +20,16 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, R2 bucket and KV namespace for you, and asks for two values:
 
-- **ALLOWED_EMAILS**: who may sign in, separated by commas.
-- **ENCRYPTION_KEY**: a long random string, for example from `openssl rand -base64 32`. Keep it safe: changing it later disconnects every account.
+- **ALLOWED_EMAILS**: who may sign in, separated by commas (not semicolons or new lines).
+- **ENCRYPTION_KEY**: a random key of at least 32 characters. It protects every saved login and Provider App secret and signs Media links.
+
+To make a strong key, use any of these:
+
+- Without a terminal, type any placeholder in the Deploy button's form. While the key is missing or shorter than 32 characters, your Fanout's setup page offers a freshly generated one, made in your browser, with a **Copy** button. Save it as the secret `ENCRYPTION_KEY` in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**.
+- With the repo cloned: `npm run generate-key` (any OS, no `openssl` needed).
+- `openssl rand -base64 32`.
+
+Keep the key safe. Changing it later means reconnecting each Account and saving each Provider App again; if it changes by mistake, putting the old key back fixes everything.
 
 ### Or from a terminal
 
@@ -36,12 +46,35 @@ npm run setup
 
 ### After deploying
 
-1. **Sign-in.** Open your Fanout's URL. Until a sign-in app exists, it shows a setup page with the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as the secrets `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) in the Cloudflare dashboard, under **Worker › Settings › Variables and Secrets**.
+1. **Sign-in.** Open your Fanout's URL. Until a sign-in app exists, it shows a setup page with the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as the secrets `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**.
 2. **Networks.** Sign in and open **Providers**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
-3. **Email alerts (optional).** With a domain on Cloudflare, see **Settings › Email alerts**.
+3. **Notification emails (optional).** With a domain on Cloudflare, see **Settings › Notification emails** and [Configuration](#configuration).
 4. **Check it.** `npm run smoke -- https://<your-fanout>` checks the dashboard, the sign-in wall and the MCP server. With `FANOUT_SESSION` (your session cookie, `name=value`) it also authorises an MCP client and revokes it again. With `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` for a test account, it also publishes one post.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
+
+## Configuration
+
+Fanout is configured with Worker variables and secrets (set in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**) and the bindings in `wrangler.jsonc`. It checks all of them on every request and every cron run. Each **configuration problem** names the variable, says what's wrong and how to fix it, and is either:
+
+- **blocking**: shown on the public setup page, which is all your Fanout shows until it's fixed, and nobody can sign in; or
+- **a warning**: shown in a banner in the dashboard, to signed-in users only, while Fanout keeps running.
+
+Every problem is also logged in Workers Logs, prefixed with `fanout config:`, once per Worker instance and on each cron run. Messages and logs name variables, never their values.
+
+| Name | Required | Format | When it's wrong | Where Fanout reports it |
+|---|---|---|---|---|
+| `ALLOWED_EMAILS` | Yes | Email addresses separated by commas | Empty, separated by `;` or new lines, or an entry that isn't an email address: blocking, because nobody could sign in | Setup page, log |
+| `ENCRYPTION_KEY` | Yes | At least 32 random characters, from the setup page, `npm run generate-key` or `openssl rand -base64 32` | Missing: blocking. Too short: blocking on a fresh instance, a warning once Accounts or Provider Apps are saved (changing it means reconnecting them) | Setup page or banner, log |
+| `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Provider App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | One complete pair, GitHub or Google | The Client ID and a client secret of a GitHub OAuth App | No complete pair: blocking. Only one half set: blocking if Google isn't set up, otherwise a warning (the GitHub button is hidden). Rejected by GitHub (wrong secret or callback URL): the sign-in page says so and names both variables | Setup page or banner, sign-in page, log |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | One complete pair, GitHub or Google | The client ID and secret of a Google OAuth client of type Web application | As for GitHub | Setup page or banner, sign-in page, log |
+| `EMAIL` binding | No, for Notification emails | `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc` | Set without `EMAIL_FROM`, or the reverse: a warning, and Notification emails are off | Banner, log |
+| `EMAIL_FROM` | No, for Notification emails | A sender address on a domain onboarded to Cloudflare Email Service | Not an email address, or set without the `EMAIL` binding: a warning | Banner, log |
+| `NOTIFY_EMAILS` | No | Email addresses separated by commas; without it, Notification emails go to `ALLOWED_EMAILS` | Separated by `;` or new lines, or an entry that isn't an email address: a warning | Banner, log |
+| `DB`, `MEDIA`, `OAUTH_KV`, `DELIVERY`, `ACCOUNT`, `ASSETS` bindings | Yes | As in the repository's `wrangler.jsonc` | Missing: blocking | Setup page, log |
+
+When the sign-in app is rejected, the log also has GitHub's or Google's own error code, such as `incorrect_client_credentials` or `redirect_uri_mismatch`.
 
 ## Providers
 
@@ -61,7 +94,7 @@ npm run check                    # typecheck, tests, build and a dry-run bundle,
 | `web/` | The dashboard (React, Tailwind, Vite) |
 | `shared/` | Types and constants both sides use |
 | `migrations/` | Database migrations, applied by the Worker on the first request after a deploy |
-| `scripts/` | The guided setup |
+| `scripts/` | The guided setup and `npm run generate-key` |
 | `docs/providers/` | Provider setup guides, generated from each Provider's guide data by `npm run docs` |
 
 Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) before changing code. Every source file starts with the license header in section 8 of the standards.

@@ -3,6 +3,7 @@
 
 /** /api/providers: the Providers grid, the setup wizard and connecting Accounts. */
 import { Hono } from "hono";
+import { recordAccountsConnected, recordActivity } from "../activity/activity-log";
 import type { ProviderDetail, ProviderSummary } from "../../shared/api";
 import type { FieldValues } from "../../shared/provider-data";
 import { countAccountsByProvider, saveConnectedAccounts, toAccountSummary } from "../accounts/account-store";
@@ -82,6 +83,8 @@ providerRoutes.put("/:providerId/app", async (c) => {
   const problem = validateFieldValues(provider.appFields, values, "values");
   if (problem) return createErrorResponse("validation", problem.message, problem.field);
   await writeProviderApp(c.env, provider.id, values);
+  // Never the values: the log mustn't leak a secret.
+  await recordActivity(c.env.DB, c.get("actor"), { action: "provider_app_save", target: { kind: "provider_app", id: provider.id, label: provider.name } });
   return c.json(await readProviderDetail(c.env, provider, new URL(c.req.url).origin));
 });
 
@@ -89,6 +92,7 @@ providerRoutes.delete("/:providerId/app", async (c) => {
   const provider = findProvider(c.req.param("providerId"));
   if (!provider) return createErrorResponse("not_found", "No such Provider.");
   await deleteProviderApp(c.env, provider.id);
+  await recordActivity(c.env.DB, c.get("actor"), { action: "provider_app_remove", target: { kind: "provider_app", id: provider.id, label: provider.name } });
   return c.body(null, 204);
 });
 
@@ -120,6 +124,7 @@ providerRoutes.post("/:providerId/connect", async (c) => {
     return createProviderErrorResponse(error);
   }
   const accounts = await saveConnectedAccounts(c.env, provider, connected);
+  await recordAccountsConnected(c.env.DB, c.get("actor"), provider.id, accounts);
   const now = Date.now();
   return c.json({ accounts: await Promise.all(accounts.map((a) => toAccountSummary(c.env.DB, a, now))) });
 });

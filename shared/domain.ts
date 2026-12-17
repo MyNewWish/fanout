@@ -23,6 +23,8 @@ export type MediaId = Id<"MediaId">;
 export type NotificationId = Id<"NotificationId">;
 /** Identifies an MCP client that was authorised to use this instance. */
 export type McpClientId = Id<"McpClientId">;
+/** Identifies an Activity entry. */
+export type ActivityEntryId = Id<"ActivityEntryId">;
 
 /** Epoch milliseconds. */
 export type Millis = number;
@@ -233,7 +235,7 @@ export interface BudgetCheck {
 // ---------- notifications ----------
 
 /** What a Notification is about. */
-export const NOTIFICATION_KINDS = ["delivery_failed", "account_needs_reconnect", "login_expiring"] as const;
+export const NOTIFICATION_KINDS = ["delivery_failed", "account_needs_reconnect", "login_expiring", "key_mismatch"] as const;
 /** What a Notification is about. */
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

@@ -11,6 +11,7 @@
 import type {
   Account,
   AccountId,
+  ActivityEntryId,
   BudgetCheck,
   BudgetStatus,
   Delivery,
@@ -44,6 +45,7 @@ export const API_ERROR_CODES = [
   "provider_app_missing",
   "needs_reconnect",
   "media_deleted",
+  "key_mismatch",
   "internal",
 ] as const;
 /** An error code. */
@@ -60,6 +62,7 @@ export const API_ERROR_STATUS = {
   provider_app_missing: 409,
   needs_reconnect: 409,
   media_deleted: 409,
+  key_mismatch: 503,
   internal: 500,
 } as const satisfies Record<ApiErrorCode, number>;
 
@@ -177,6 +180,8 @@ export interface Bootstrap {
   providers: ProviderSummary[];
   accounts: AccountSummary[];
   unreadNotificationCount: number;
+  /** Every configuration problem, warnings included; only signed-in users see these. */
+  configurationProblems: ConfigurationProblem[];
 }
 
 /** What a caller sends to create a Post; also the fields a change may send. */
@@ -195,21 +200,150 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+// ---------- activity ----------
+
+/** Every action an Activity entry can record. */
+export const ACTIVITY_ACTIONS = [
+  "sign_in",
+  "sign_in_refused",
+  "sign_out",
+  "post_create",
+  "post_update",
+  "post_delete",
+  "post_retry",
+  "post_duplicate",
+  "account_connect",
+  "account_update",
+  "account_remove",
+  "provider_app_save",
+  "provider_app_remove",
+  "settings_update",
+  "media_upload",
+  "mcp_client_approve",
+  "mcp_client_deny",
+  "mcp_client_revoke",
+] as const;
+/** An action an Activity entry records. */
+export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/** How an action arrived: a dashboard session, or an approved AI client over MCP. */
+export const ACTIVITY_VIAS = ["dashboard", "mcp"] as const;
+/** How an action arrived. */
+export type ActivityVia = (typeof ACTIVITY_VIAS)[number];
+
+/** What kind of thing an Activity entry is about. */
+export const ACTIVITY_TARGET_KINDS = ["post", "account", "provider_app", "settings", "media", "mcp_client"] as const;
+/** What kind of thing an Activity entry is about. */
+export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
+
+/** Whether the action worked. */
+export const ACTIVITY_OUTCOMES = ["ok", "failed"] as const;
+/** Whether the action worked. */
+export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
+
+/** How an action arrived and from where: the same for every entry one request writes. */
+export interface ActivitySource {
+  via: ActivityVia;
+  /** The AI client's OAuth client ID and name; null for the dashboard. */
+  clientId: string | null;
+  clientName: string | null;
+  ip: string | null;
+  country: string | null;
+  userAgent: string | null;
+}
+
+/** What an Activity entry is about. */
+export interface ActivityTarget {
+  kind: ActivityTargetKind;
+  id: string | null;
+  /** The target's name when the entry was written, kept after the target is deleted. */
+  label: string | null;
+}
+
+/** One action in the signed-in user's own Activity. */
+export interface ActivityEntry extends ActivitySource {
+  id: ActivityEntryId;
+  at: Millis;
+  action: ActivityAction;
+  target: ActivityTarget | null;
+  /** True when the target is a Post or Account that no longer exists, so there's nothing to open. */
+  isTargetDeleted: boolean;
+  /** Action-specific facts, such as the Post mode or the changed settings' names. */
+  detail: JsonObject | null;
+  outcome: ActivityOutcome;
+  /** A short reason when the outcome is failed. */
+  failure: string | null;
+}
+
 /** The services people sign in with. */
 export const SIGN_IN_PROVIDERS = ["github", "google"] as const;
 /** A service people sign in with. */
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
+/** A sign-in provider's name and the two Worker secrets that hold its sign-in app. */
+export interface SignInApp {
+  name: string;
+  idVariable: string;
+  secretVariable: string;
+}
+
+/** Each sign-in provider's sign-in app. */
+export const SIGN_IN_APPS = {
+  github: { name: "GitHub", idVariable: "AUTH_GITHUB_ID", secretVariable: "AUTH_GITHUB_SECRET" },
+  google: { name: "Google", idVariable: "AUTH_GOOGLE_ID", secretVariable: "AUTH_GOOGLE_SECRET" },
+} as const satisfies Record<SignInProvider, SignInApp>;
+
+/** Where Worker secrets are set in the Cloudflare dashboard. */
+export const CLOUDFLARE_SECRETS_PATH = "Workers & Pages › fanout › Settings › Variables and Secrets";
+
+/** An ENCRYPTION_KEY shorter than this is weak (32 random bytes encode to 44 base64 characters). */
+export const MIN_ENCRYPTION_KEY_LENGTH = 32;
+
 /** Whether sign-in works yet; before it does, only the public setup page is shown. */
 export interface SetupState {
-  /** True when a sign-in app is set and ALLOWED_EMAILS and ENCRYPTION_KEY exist. */
+  /** True when there are no blocking configuration problems. */
   isSignInConfigured: boolean;
   /** Sign-in apps whose id and secret are both set. */
   signInProviders: SignInProvider[];
-  /** Required secrets that are not set yet, by name. */
-  missingSecrets: ("ALLOWED_EMAILS" | "ENCRYPTION_KEY")[];
+  /** Blocking configuration problems only; empty once sign-in works, so a working instance reveals nothing. */
+  configurationProblems: ConfigurationProblem[];
+  /** True when ENCRYPTION_KEY is missing or too short on a fresh instance, so the setup page offers a new key. */
+  needsEncryptionKey: boolean;
   /** Callback URLs to register with GitHub and Google. */
   callbackUrls: { github: string; google: string };
+}
+
+/** How bad a configuration problem is: blocking stops sign-in, a warning leaves Fanout running. */
+export const CONFIGURATION_PROBLEM_SEVERITIES = ["blocking", "warning"] as const;
+/** One of CONFIGURATION_PROBLEM_SEVERITIES. */
+export type ConfigurationProblemSeverity = (typeof CONFIGURATION_PROBLEM_SEVERITIES)[number];
+
+/** What kind of configuration problem it is: stable, unlike the message. */
+export const CONFIGURATION_PROBLEM_CODES = [
+  "binding_missing",
+  "allowlist_missing",
+  "email_list_invalid",
+  "encryption_key_missing",
+  "encryption_key_weak",
+  "key_mismatch",
+  "sign_in_app_missing",
+  "sign_in_app_incomplete",
+  "email_incomplete",
+  "email_from_invalid",
+] as const;
+/** One of CONFIGURATION_PROBLEM_CODES. */
+export type ConfigurationProblemCode = (typeof CONFIGURATION_PROBLEM_CODES)[number];
+
+/** A Worker variable, secret or binding that is missing or wrong. Never includes the value. */
+export interface ConfigurationProblem {
+  code: ConfigurationProblemCode;
+  /** The variable's or binding's name. */
+  variable: string;
+  severity: ConfigurationProblemSeverity;
+  /** What's wrong, in plain words. */
+  message: string;
+  /** What to do about it. */
+  fix: string;
 }
 
 /** The signed-in user, if any. */
@@ -281,6 +415,9 @@ export interface ApiRoutes {
 
   "GET /api/notifications": Route<{ query: { cursor?: string }; res: Page<Notification> }>;
   "POST /api/notifications/mark-read": Route<{ body: { ids: NotificationId[] | "all" }; res: NoContent }>;
+
+  /** The signed-in user's own Activity, newest first. */
+  "GET /api/activity": Route<{ query: { cursor?: string }; res: Page<ActivityEntry> }>;
 
   "GET /api/settings": Route<{ res: Settings }>;
   "PATCH /api/settings": Route<{ body: { timezone?: string }; res: Settings }>;

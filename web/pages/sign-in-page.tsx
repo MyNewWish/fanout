@@ -3,7 +3,7 @@
 
 /** Sign in with GitHub or Google; explains why a sign-in was refused. */
 import { useLocation, useSearchParams } from "react-router";
-import type { SetupState, SignInProvider } from "../../shared/api";
+import { SIGN_IN_APPS, SIGN_IN_PROVIDERS, type SetupState, type SignInProvider } from "../../shared/api";
 import { Footer, GitHubIcon } from "../components/footer";
 import { Logo, Notice } from "../components/ui";
 
@@ -14,7 +14,25 @@ const ERROR_MESSAGES: Record<string, string> = {
   expired: "That sign-in took too long or was already used. Try again.",
   denied: "Sign-in was cancelled.",
   failed: "GitHub or Google didn't answer properly. Try again in a moment.",
+  app_rejected: "GitHub or Google rejected this instance's sign-in app, so trying again won't help. The owner should check its AUTH_ variables.",
 };
+
+/** What `app_rejected` means: retrying won't help until the owner fixes the sign-in app's settings. */
+function describeAppRejection(provider: SignInProvider, setup: SetupState): string {
+  const app = SIGN_IN_APPS[provider];
+  return (
+    `${app.name} rejected this instance's sign-in app, so trying again won't help. ` +
+    `The owner should check ${app.idVariable} and ${app.secretVariable} in the Worker's variables and secrets, ` +
+    `and that the app's callback URL is ${setup.callbackUrls[provider]}.`
+  );
+}
+
+/** The message for a refusal from /auth/:provider/callback. */
+function describeError(error: string, provider: string | null, setup: SetupState): string | undefined {
+  const signInProvider = SIGN_IN_PROVIDERS.find((p) => p === provider);
+  if (error === "app_rejected" && signInProvider) return describeAppRejection(signInProvider, setup);
+  return ERROR_MESSAGES[error] ?? ERROR_MESSAGES.failed;
+}
 
 const LABELS: Record<SignInProvider, string> = { github: "Continue with GitHub", google: "Continue with Google" };
 
@@ -37,7 +55,7 @@ export function SignInPage({ setup }: { setup: SetupState }) {
           </div>
           {error ? (
             <Notice tone="bad" role="alert">
-              {ERROR_MESSAGES[error] ?? ERROR_MESSAGES.failed}
+              {describeError(error, search.get("provider"), setup)}
             </Notice>
           ) : null}
           {setup.signInProviders.map((provider) => (

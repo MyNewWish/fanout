@@ -1,10 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). */
-import type { SetupState } from "../../shared/api";
+/** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). Its wording matches the README's Configuration table. */
+import { useState } from "react";
+import { CLOUDFLARE_SECRETS_PATH, MIN_ENCRYPTION_KEY_LENGTH, type SetupState } from "../../shared/api";
 import { Footer } from "../components/footer";
 import { Card, Code, CopyField, Logo, Pill } from "../components/ui";
+
+/** A new ENCRYPTION_KEY made in the browser: 32 random bytes as base64, like `npm run generate-key`. Never sent to the Worker. */
+function generateKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/** Offers a freshly generated ENCRYPTION_KEY to copy into the Cloudflare dashboard. */
+function EncryptionKeyCard() {
+  const [key] = useState(generateKey);
+  return (
+    <Card>
+      <h2 className="font-display text-xl font-bold">A strong ENCRYPTION_KEY</h2>
+      <p className="text-[15px] leading-relaxed">
+        This key was just made in your browser and isn't sent anywhere. Copy it, then in the Cloudflare dashboard, under{" "}
+        <b>{CLOUDFLARE_SECRETS_PATH}</b>, save it as the secret <Code>ENCRYPTION_KEY</Code> and
+        reload this page. It needs at least {MIN_ENCRYPTION_KEY_LENGTH} characters; <Code>npm run generate-key</Code> makes one too.
+      </p>
+      <CopyField value={key} />
+      <p className="text-muted text-sm leading-relaxed">
+        Keep a copy somewhere safe. The key protects every saved login and Provider App secret: changing it later means reconnecting each
+        Account and saving each Provider App again.
+      </p>
+    </Card>
+  );
+}
 
 /** Shows what is missing and how to create a sign-in app. */
 export function SetupPage({ setup }: { setup: SetupState }) {
@@ -22,33 +49,29 @@ export function SetupPage({ setup }: { setup: SetupState }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone="ok">✓ Deployed</Pill>
-          {setup.missingSecrets.length === 0 ? (
-            <Pill tone="ok">✓ ALLOWED_EMAILS and ENCRYPTION_KEY set</Pill>
-          ) : (
-            setup.missingSecrets.map((name) => (
-              <Pill key={name} tone="warn">
-                {name} missing
-              </Pill>
-            ))
-          )}
           <Pill tone={hasApp ? "ok" : "warn"}>{hasApp ? "✓ Sign-in app set" : "Sign-in app missing"}</Pill>
         </div>
 
-        {setup.missingSecrets.length > 0 ? (
+        {setup.configurationProblems.length > 0 ? (
           <Card>
-            <h2 className="font-display text-xl font-bold">First: the required secrets</h2>
-            <p className="text-[15px] leading-relaxed">
-              Run <Code>npm run setup</Code> again, or in the <a href="https://dash.cloudflare.com">Cloudflare dashboard</a> open{" "}
-              <b>Workers &amp; Pages › fanout › Settings › Variables and Secrets</b> and add {setup.missingSecrets.map((n, i) => (
-                <span key={n}>
-                  {i > 0 ? " and " : ""}
-                  <Code>{n}</Code>
-                </span>
+            <h2 className="font-display text-xl font-bold">What to fix</h2>
+            <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
+              {setup.configurationProblems.map((problem) => (
+                <li key={`${problem.variable} ${problem.message}`} className="flex flex-col gap-1">
+                  <span>
+                    <Code>{problem.variable}</Code> {problem.message}
+                  </span>
+                  <span className="text-muted">{problem.fix}</span>
+                </li>
               ))}
-              . <Code>ALLOWED_EMAILS</Code> lists who may sign in, separated by commas; <Code>ENCRYPTION_KEY</Code> is a long random string.
+            </ul>
+            <p className="text-muted text-sm leading-relaxed">
+              You can also run <Code>npm run setup</Code> again. <Code>ALLOWED_EMAILS</Code> lists who may sign in, separated by commas.
             </p>
           </Card>
         ) : null}
+
+        {setup.needsEncryptionKey ? <EncryptionKeyCard /> : null}
 
         <Card>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -72,7 +95,7 @@ export function SetupPage({ setup }: { setup: SetupState }) {
               Click <b>Register application</b>, then <b>Generate a new client secret</b>.
             </li>
             <li>
-              In the Cloudflare dashboard, under <b>Workers &amp; Pages › fanout › Settings › Variables and Secrets</b>, add two secrets:{" "}
+              In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add two secrets:{" "}
               <Code>AUTH_GITHUB_ID</Code> (the Client ID) and <Code>AUTH_GITHUB_SECRET</Code> (the secret).
             </li>
             <li>Reload this page. It turns into the sign-in page.</li>

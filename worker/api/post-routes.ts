@@ -3,6 +3,8 @@
 
 /** /api/posts: compose, list, read and delete Posts. */
 import { Hono } from "hono";
+import { describeScheduleDetail, findRetriedDeliveryIds } from "../activity/activity-detail";
+import { recordActivity } from "../activity/activity-log";
 import type { PostInput } from "../../shared/api";
 import { POST_STATUSES, type AccountId, type DeliveryId, type PostId, type PostStatus } from "../../shared/domain";
 import type { AppEnv } from "../http/app-env";
@@ -39,7 +41,14 @@ postRoutes.post("/", async (c) => {
   const body = await readJsonObject(c.req.raw);
   if (!body) return createErrorResponse("validation", "Send the post as a JSON object.");
   try {
-    return c.json(await createPost(c.env, body as unknown as PostInput, "web", new URL(c.req.url).origin));
+    const input = body as unknown as PostInput;
+    const detail = await createPost(c.env, input, "web", new URL(c.req.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), {
+      action: "post_create",
+      target: { kind: "post", id: detail.post.id },
+      detail: { ...describeScheduleDetail(input.schedule), accountIds: input.accountIds },
+    });
+    return c.json(detail);
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;
@@ -55,7 +64,15 @@ postRoutes.patch("/:postId", async (c) => {
   const body = await readJsonObject(c.req.raw);
   if (!body) return createErrorResponse("validation", "Send the changes as a JSON object.");
   try {
-    return c.json(await updatePost(c.env, c.req.param("postId") as PostId, body as Partial<PostInput>, new URL(c.req.url).origin));
+    const patch = body as Partial<PostInput>;
+    const detail = await updatePost(c.env, c.req.param("postId") as PostId, patch, new URL(c.req.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), {
+      action: "post_update",
+      target: { kind: "post", id: detail.post.id },
+      // A changed schedule is worth seeing later: who moved this Post's time.
+      ...(patch.schedule ? { detail: describeScheduleDetail(patch.schedule) } : {}),
+    });
+    return c.json(detail);
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;
@@ -66,7 +83,9 @@ postRoutes.post("/:postId/retry", async (c) => {
   const body = await readJsonObject(c.req.raw);
   const deliveryIds = Array.isArray(body?.deliveryIds) ? (body.deliveryIds.filter((id) => typeof id === "string") as DeliveryId[]) : undefined;
   try {
-    return c.json(await retryDeliveries(c.env, c.req.param("postId") as PostId, deliveryIds, new URL(c.req.url).origin));
+    const detail = await retryDeliveries(c.env, c.req.param("postId") as PostId, deliveryIds, new URL(c.req.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), { action: "post_retry", target: { kind: "post", id: detail.post.id }, detail: { deliveryIds: findRetriedDeliveryIds(detail) } });
+    return c.json(detail);
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;
@@ -76,7 +95,10 @@ postRoutes.post("/:postId/retry", async (c) => {
 postRoutes.post("/:postId/duplicate", async (c) => {
   const body = await readJsonObject(c.req.raw);
   try {
-    return c.json(await duplicatePost(c.env, c.req.param("postId") as PostId, body?.shouldCopyMedia === true, new URL(c.req.url).origin));
+    const fromPostId = c.req.param("postId") as PostId;
+    const copy = await duplicatePost(c.env, fromPostId, body?.shouldCopyMedia === true, new URL(c.req.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), { action: "post_duplicate", target: { kind: "post", id: copy.post.id }, detail: { fromPostId } });
+    return c.json(copy);
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;
@@ -84,6 +106,8 @@ postRoutes.post("/:postId/duplicate", async (c) => {
 });
 
 postRoutes.delete("/:postId", async (c) => {
-  if (!(await deletePost(c.env, c.req.param("postId") as PostId))) return createErrorResponse("not_found", "No such post.");
+  const postId = c.req.param("postId") as PostId;
+  if (!(await deletePost(c.env, postId))) return createErrorResponse("not_found", "No such post.");
+  await recordActivity(c.env.DB, c.get("actor"), { action: "post_delete", target: { kind: "post", id: postId } });
   return c.body(null, 204);
 });

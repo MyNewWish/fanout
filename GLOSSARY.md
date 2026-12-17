@@ -13,3 +13,6 @@
 | **Media** | An uploaded image or video file. | asset, attachment |
 | **Notification** | A message to the user about a final failure, a needed reconnect or an expiring login, shown in the dashboard and optionally emailed. | alert |
 | **Allowlist** | The deploy-time list of email addresses that may sign in (`ALLOWED_EMAILS`). | whitelist |
+| **Activity** | The signed-in user's own record of what they, and the AI clients they approved, did in Fanout: sign-ins and every change. Kept 90 days. | audit log, history (as identifiers) |
+| **Activity entry** | One action in the Activity: who (email, and dashboard or a named AI client), what and to which target, from where, and whether it worked. | audit record, event |
+| **Configuration problem** | A Worker variable, secret or binding that is missing or wrong, named with what to do about it. **Blocking** ones stop sign-in and show on the setup page; **warnings** show in a dashboard banner while Fanout keeps running. | config error, misconfiguration (as identifiers) |

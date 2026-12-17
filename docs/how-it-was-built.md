@@ -1,5 +1,9 @@
 # How Fanout v0.1.0 was built
 
+![Claude Code usage for the v0.1.0 session: estimated cost $91.03, 2 h 51 min of API time over 17 h 21 min of wall time, 7,900 lines added and 504 removed](images/v1.0-cost.png)
+
+**Cost: $91.03** (Claude Code's estimate), almost all Opus 5.5: 1.2 M output tokens, 200.4 M cache reads, 3.6 M cache writes. Haiku 5.5 cost $0.21. API time was 2 h 51 min, over 17 h 21 min of wall time.
+
 Most people say AI code is *garbage in, garbage out*. Can that be broken?
 
 This is one attempt. Fanout is a new product: a scheduler for eight social networks, a dashboard, OAuth sign-in and an MCP server. It was specified, designed and built by Claude Code in a single day. I wrote no code and reviewed no pull requests. I answered questions and approved two things.

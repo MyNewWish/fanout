@@ -7,7 +7,9 @@
  * before the Worker runs, with the same security headers (see web's `_headers`).
  */
 import { Hono } from "hono";
+import { attachActor, deleteOldActivity } from "./activity/activity-log";
 import { accountRoutes } from "./api/account-routes";
+import { activityRoutes } from "./api/activity-routes";
 import { budgetRoutes } from "./api/budget-routes";
 import { connectCallbackRoutes } from "./api/connect-callback-routes";
 import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
@@ -22,6 +24,8 @@ import { keepLoginsAlive } from "./accounts/token-refresh";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
+import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
+import { isKeyMismatch, KeyMismatchError } from "./config/key-check";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
 import type { AppEnv } from "./http/app-env";
@@ -42,6 +46,8 @@ const app = new Hono<AppEnv>();
 
 app.use(addSecurityHeaders());
 app.use(async (c, next) => {
+  // Without D1 there's nothing to migrate; the setup page names the missing binding.
+  if (!c.env.DB) return next();
   try {
     await ensureMigrated(c.env.DB);
   } catch (error) {
@@ -62,9 +68,10 @@ app.route("/", authorizeRoutes);
 app.use("/api/*", requireSameOrigin());
 app.route("/api", publicRoutes);
 
-/** Every route below needs a signed-in user. */
+/** Every route below needs a signed-in user, and records Activity under that user. */
 const signedIn = new Hono<AppEnv>();
 signedIn.use(requireSession());
+signedIn.use(attachActor());
 signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
 signedIn.route("/providers", providerRoutes);
 signedIn.route("/accounts", accountRoutes);
@@ -73,11 +80,13 @@ signedIn.route("/settings", settingsRoutes);
 signedIn.route("/media", mediaApiRoutes);
 signedIn.route("/notifications", notificationRoutes);
 signedIn.route("/budgets", budgetRoutes);
+signedIn.route("/activity", activityRoutes);
 signedIn.route("/", mcpClientRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));
 app.onError((error) => {
+  if (error instanceof KeyMismatchError) return createErrorResponse("key_mismatch", error.message);
   console.error(error);
   return createErrorResponse("internal", "Something went wrong.");
 });
@@ -91,14 +100,22 @@ export default {
     return findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
   },
   async scheduled(_controller, env) {
-    await ensureMigrated(env.DB);
+    // The key check reads the settings table, so migrate first when there is a database at all.
+    if (env.DB) await ensureMigrated(env.DB);
+    const problems = await checkConfiguration(env);
+    logConfigurationProblems(problems, { isEveryRun: true });
+    if (problems.some((problem) => problem.variable === "DB")) return;
+    // With a key that can't read saved logins, only the steps that decrypt are skipped: the mismatch
+    // Notification must still be emailed.
+    const canDecrypt = !problems.some(isKeyMismatch);
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);
-    await rearmLostDeliveries(env, now);
+    await deleteOldActivity(env.DB, now);
+    if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
-    await keepLoginsAlive(env, now);
-    // Last, so alerts raised by this run's renewals are counted.
+    if (canDecrypt) await keepLoginsAlive(env, now);
+    // Last, so Notifications raised by this run's renewals are counted.
     await sendNotificationEmails(env, createEmailNotifier(env), now);
   },
 } satisfies ExportedHandler<Env>;

@@ -146,7 +146,7 @@ function McpClientsCard() {
   );
 }
 
-/** Email alerts: on with who sends and receives and a test button, or off with how to turn it on. */
+/** Notification emails: on with who sends and receives and a test button, or off with how to turn it on. */
 function EmailCard() {
   const { bootstrap } = useBootstrap();
   const status = bootstrap.settings.email;
@@ -170,14 +170,14 @@ function EmailCard() {
     <Card>
       <div className="flex items-center gap-2.5">
         <h2 id="email" className="font-display text-lg font-bold">
-          Email alerts
+          Notification emails
         </h2>
         <Pill tone={status.isConfigured ? "ok" : "plain"}>{status.isConfigured ? "On" : "Off"}</Pill>
       </div>
       {status.isConfigured ? (
         <>
           <p className="m-0 text-sm">
-            Fanout emails you when a delivery fails after 3 tries, when an account needs reconnecting, and 7 days before a login expires. Alerts within 10 minutes come as one email.
+            Fanout emails you when a delivery fails after 3 tries, when an account needs reconnecting, and 7 days before a login expires. Notifications within 10 minutes come as one email.
           </p>
           <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted">From</dt>
@@ -204,17 +204,18 @@ function EmailCard() {
       ) : (
         <>
           <p className="m-0 text-sm">
-            Email is off, so failures only show here and on the bell. To turn it on you need a domain on Cloudflare with Email Service, and only addresses you've verified there can receive alerts.
+            Email is off, so failures only show here and on the bell. To turn it on you need a domain on Cloudflare with Email Service, and only addresses you've verified there can receive Notification emails.
           </p>
           <ol className="m-0 flex flex-col gap-1 pl-5 text-sm">
             <li>
-              Onboard your domain in <b>Email Service</b> and verify each address that should get alerts.
+              Onboard your domain in <b>Email Service</b> and verify each address that should get Notification emails.
             </li>
             <li>
-              Add the <Code>EMAIL</Code> binding to the Worker.
+              Add the <Code>EMAIL</Code> binding to <Code>wrangler.jsonc</Code>: <Code>{'"send_email": [{ "name": "EMAIL" }]'}</Code>.
             </li>
             <li>
-              Set the secrets <Code>EMAIL_FROM</Code> and <Code>NOTIFY_EMAILS</Code>, then redeploy.
+              Set the secret <Code>EMAIL_FROM</Code>: a sender address on that domain. Optionally set <Code>NOTIFY_EMAILS</Code>: who gets
+              Notification emails, separated by commas (without it, they go to <Code>ALLOWED_EMAILS</Code>). Then deploy again.
             </li>
           </ol>
           <a className="text-accent text-sm font-semibold" href="https://developers.cloudflare.com/email-service/" target="_blank" rel="noreferrer">

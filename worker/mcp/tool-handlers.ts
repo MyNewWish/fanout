@@ -7,12 +7,13 @@
  */
 import type { NeedsBrowser, PostInput } from "../../shared/api";
 import type { AccountId, DeliveryId, MediaId, PostId, ProviderId, Schedule } from "../../shared/domain";
+import type { Actor } from "../activity/activity-log";
 import { listAccounts, toAccountSummary } from "../accounts/account-store";
 import { checkBudgets } from "../api/budget-routes";
 import { listProviderSummaries } from "../api/provider-routes";
 import type { Env } from "../env";
 import { createId } from "../ids";
-import { createUploadLink, UPLOAD_LINK_LIFETIME_MS } from "../media/media-links";
+import { createUploadLink, UPLOAD_LINK_LIFETIME_MS, type UploadGrant } from "../media/media-links";
 import { createPost, PostRejectedError, updatePost } from "../posts/create-post";
 import { deletePost } from "../posts/delete-post";
 import { listPostSummaries, readPostDetail } from "../posts/post-store";
@@ -28,6 +29,10 @@ export interface ToolContext {
   origin: string;
   /** The allowed email that approved this client. */
   email: string;
+  /** Who Activity entries are attributed to: this email through this client. */
+  readActor(): Promise<Actor>;
+  /** Notes that this call returned an earlier result rather than changing anything, so it records no Activity. */
+  markReplayed(): void;
 }
 
 /** How long a create_post idempotency key is remembered. */
@@ -40,7 +45,8 @@ export async function deleteExpiredIdempotencyKeys(db: D1Database, now: number):
 
 type McpSchedule = McpInput<"create_post">["schedule"];
 
-function toSchedule(schedule: McpSchedule): Schedule {
+/** An MCP schedule (ISO text times) as a Schedule (Millis). */
+export function toSchedule(schedule: McpSchedule): Schedule {
   return schedule.kind === "at" ? { kind: "at", at: Date.parse(schedule.at) } : schedule;
 }
 
@@ -71,6 +77,7 @@ async function createPostOnce(ctx: ToolContext, input: PostInput, key: string | 
     if (!row?.post_id) throw new ToolError("A post with this idempotencyKey is still being created. Call get_post or list_posts in a moment instead of creating it again.");
     const existing = await readPostDetail(ctx.env, row.post_id as PostId, ctx.origin);
     if (!existing) throw new ToolError("The post made with this idempotencyKey was deleted. Use a new key to create it again.");
+    ctx.markReplayed();
     return existing;
   }
   try {
@@ -110,7 +117,17 @@ export const TOOL_HANDLERS: { [K in McpToolName]: (ctx: ToolContext, input: McpI
     return checks;
   },
   async create_media_upload(ctx, input) {
-    const grant = { mediaId: createId<MediaId>("med"), type: input.contentType, sizeBytes: input.sizeBytes, filename: input.filename, expiresAt: Date.now() + UPLOAD_LINK_LIFETIME_MS };
+    const actor = await ctx.readActor();
+    const grant: UploadGrant = {
+      mediaId: createId<MediaId>("med"),
+      type: input.contentType,
+      sizeBytes: input.sizeBytes,
+      filename: input.filename,
+      expiresAt: Date.now() + UPLOAD_LINK_LIFETIME_MS,
+      email: actor.email,
+      clientId: actor.clientId ?? "",
+      clientName: actor.clientName ?? "",
+    };
     return {
       mediaId: grant.mediaId,
       uploadUrl: await createUploadLink(ctx.env.ENCRYPTION_KEY, ctx.origin, grant),

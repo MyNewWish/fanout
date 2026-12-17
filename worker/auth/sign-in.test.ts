@@ -2,8 +2,9 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 // Sign-in, sessions, the allowlist and the public setup page, through the Worker (spec, seam 1).
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SetupState } from "../../shared/api";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import type { SetupState, SignInProvider } from "../../shared/api";
+import type { Env } from "../env";
 import worker from "../index";
 import { createFakeContext, createFakeEnv } from "../testing/fake-env";
 import { createFakeNetwork, type FakeNetwork } from "../testing/fake-network";
@@ -28,7 +29,8 @@ describe("the public setup page", () => {
     expect(await response.json()).toEqual({
       isSignInConfigured: false,
       signInProviders: [],
-      missingSecrets: [],
+      configurationProblems: [expect.objectContaining({ variable: "AUTH_GITHUB_* or AUTH_GOOGLE_*", severity: "blocking" })],
+      needsEncryptionKey: false,
       callbackUrls: { github: `${ORIGIN}/auth/github/callback`, google: `${ORIGIN}/auth/google/callback` },
     } satisfies SetupState);
   });
@@ -46,7 +48,7 @@ describe("the public setup page", () => {
     const setup = await worker.fetch(request("/api/setup"), env, createFakeContext());
     const start = await worker.fetch(request("/auth/github/start"), env, createFakeContext());
 
-    expect(await setup.json()).toMatchObject({ isSignInConfigured: false, missingSecrets: ["ALLOWED_EMAILS"] });
+    expect(await setup.json()).toMatchObject({ isSignInConfigured: false, configurationProblems: [{ variable: "ALLOWED_EMAILS", severity: "blocking" }] });
     expect(start.headers.get("location")).toBe("/");
     expect(network.requests).toEqual([]);
   });
@@ -124,6 +126,98 @@ describe("signing in", () => {
 
     expect(local.response.headers.get("location")).toBe("/posts?status=failed");
     expect(foreign.response.headers.get("location")).toBe("/");
+  });
+});
+
+describe("when GitHub or Google turns sign-in down", () => {
+  let errors: MockInstance<typeof console.error>;
+  beforeEach(() => {
+    errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => errors.mockRestore());
+
+  /** Starts sign-in, then comes back to the callback with the query the provider added. */
+  async function returnFromProvider(env: Env, provider: SignInProvider, query: string): Promise<Response> {
+    const start = await worker.fetch(request(`/auth/${provider}/start`), env, createFakeContext());
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    return worker.fetch(request(`/auth/${provider}/callback?state=${state}&${query}`), env, createFakeContext());
+  }
+
+  /** Everything written to the error log, as one text. */
+  function loggedText(): string {
+    return errors.mock.calls.flat().map(String).join(" ");
+  }
+
+  it("says GitHub rejected the sign-in app when its secret is wrong, and logs GitHub's code but no secret", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    network.on("POST https://github.com/login/oauth/access_token", () =>
+      Response.json({ error: "incorrect_client_credentials", error_description: "The client_id and/or client_secret passed are incorrect." }),
+    );
+
+    const response = await returnFromProvider(env, "github", "code=the-code");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=app_rejected&provider=github");
+    expect(loggedText()).toContain("incorrect_client_credentials");
+    expect(loggedText()).not.toContain("gh-secret");
+  });
+
+  it("says Google rejected the sign-in app when its client is wrong, and logs Google's code but no secret", async () => {
+    const env = withGoogleSignIn(createFakeEnv());
+    network.on("POST https://oauth2.googleapis.com/token", () =>
+      Response.json({ error: "invalid_client", error_description: "Unauthorized" }, { status: 401 }),
+    );
+
+    const response = await returnFromProvider(env, "google", "code=the-code");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=app_rejected&provider=google");
+    expect(loggedText()).toContain("invalid_client");
+    expect(loggedText()).not.toContain("google-secret");
+  });
+
+  it("says the sign-in app was rejected when the provider sends back redirect_uri_mismatch, and logs the code", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+
+    const response = await returnFromProvider(env, "github", "error=redirect_uri_mismatch&error_description=The+redirect_uri+is+not+associated");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=app_rejected&provider=github");
+    expect(loggedText()).toContain("redirect_uri_mismatch");
+    expect(network.requests).toEqual([]);
+  });
+
+  it("still says sign-in was cancelled when the person cancels on Google's page", async () => {
+    const env = withGoogleSignIn(createFakeEnv());
+
+    const response = await returnFromProvider(env, "google", "error=access_denied");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=denied");
+  });
+
+  it.each(["temporarily_unavailable", "server_error"])("says to try again when the provider sends back %s", async (code) => {
+    const env = withGoogleSignIn(createFakeEnv());
+
+    const response = await returnFromProvider(env, "google", `error=${code}`);
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=failed");
+  });
+
+  it("still says to try again when GitHub can't be reached", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    network.on("POST https://github.com/login/oauth/access_token", () => {
+      throw new TypeError("fetch failed");
+    });
+
+    const response = await returnFromProvider(env, "github", "code=the-code");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=failed");
+  });
+
+  it("still says to try again when Google answers with a server error", async () => {
+    const env = withGoogleSignIn(createFakeEnv());
+    network.on("POST https://oauth2.googleapis.com/token", () => new Response("Service Unavailable", { status: 503 }));
+
+    const response = await returnFromProvider(env, "google", "code=the-code");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=failed");
   });
 });
 
