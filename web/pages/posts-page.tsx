@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router";
 import type { PostSummary } from "../../shared/api";
 import type { PostStatus } from "../../shared/domain";
 import { ApiRequestError, callApi } from "../api";
+import { MediaTile } from "../components/media-tile";
 import { POST_FILTERS, PostStatusPill } from "../components/post-status";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Notice, PageTitle } from "../components/ui";
@@ -102,9 +103,17 @@ export function PostsPage() {
                 return (
                   <tr key={post.id}>
                     <th scope="row" className="border-line border-t px-4 py-3 text-left font-normal">
-                      <Link to={post.status === "draft" ? `/posts/${post.id}/edit` : `/posts/${post.id}`} className="text-text flex flex-col gap-0.5 no-underline">
-                        <b className="font-semibold">{summarizeText(post.text) || "Untitled draft"}</b>
-                        <span className="text-muted text-[13px]">Text only</span>
+                      <Link to={post.status === "draft" ? `/posts/${post.id}/edit` : `/posts/${post.id}`} className="text-text flex items-center gap-3 no-underline">
+                        {post.mediaIds.length > 0 ? (
+                          <MediaTile media={{ kind: "image", thumbnailUrl: post.thumbnailUrls[0] ?? null, filename: "" }} size={44} />
+                        ) : null}
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <b className="font-semibold">{summarizeText(post.text) || (post.mediaIds.length ? "Media only" : "Untitled draft")}</b>
+                          <span className="text-muted text-[13px]">
+                            {post.mediaIds.length === 0 ? "Text only" : `${post.mediaIds.length} file${post.mediaIds.length === 1 ? "" : "s"}`}
+                            {post.mediaDeletedAt ? " · files deleted, linked to the posts" : ""}
+                          </span>
+                        </span>
                       </Link>
                     </th>
                     <td className="border-line border-t px-4 py-3">{post.status === "draft" ? "Not scheduled" : formatWhen(when, timezone)}</td>

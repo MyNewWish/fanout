@@ -5,13 +5,17 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { AccountSummary, PostDetail, ProviderSummary } from "../../shared/api";
+import { findMediaProblems } from "../../shared/check-media";
 import { countText } from "../../shared/count-text";
-import type { AccountId, PostId, Schedule } from "../../shared/domain";
+import { MEDIA_TYPES, type Media } from "../../shared/domain";
+import type { AccountId, MediaId, PostId, Schedule } from "../../shared/domain";
 import { callApi, readFormError, useApi, type FormError } from "../api";
 import { INPUT_CLASS } from "../components/field-input";
+import { MediaTile } from "../components/media-tile";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { fromWallTime, toWallTime } from "../format";
+import { formatDuration, formatSize, uploadFile } from "../media";
 import { useBootstrap } from "../session";
 
 /** The composer's choices for when to post, in the design's words. */
@@ -63,11 +67,13 @@ function Composer({ existing }: { existing: PostDetail | null }) {
   const [text, setText] = useState(existingPost?.text ?? "");
   const [when, setWhen] = useState<WhenKind>(existingPost?.status === "scheduled" ? "later" : existingPost ? "draft" : "now");
   const [wallTime, setWallTime] = useState(existingPost?.scheduledAt ? toWallTime(existingPost.scheduledAt, timezone) : "");
+  const [media, setMedia] = useState<Media[]>(existing?.media ?? []);
   const [error, setError] = useState<FormError | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const providerOf = (account: AccountSummary) => providers.find((p) => p.id === account.providerId);
   const chosenProviders = providers.filter((p) => accounts.some((a) => selectedIds.includes(a.id) && a.providerId === p.id));
   const overLimit = chosenProviders.filter((p) => countText(text, p.content.charCount) > p.content.maxChars);
+  const mediaProblems = chosenProviders.flatMap((p) => findMediaProblems(p.name, p.content, media));
   const scheduledAt = fromWallTime(wallTime, timezone);
 
   function toggle(id: string) {
@@ -78,7 +84,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
     setError(null);
     setIsBusy(true);
     try {
-      const body = { text, accountIds: selectedIds as AccountId[], schedule };
+      const body = { text, accountIds: selectedIds as AccountId[], mediaIds: media.map((m) => m.id), schedule };
       const detail = existingPost
         ? await callApi("PATCH /api/posts/:postId", { params: { postId: existingPost.id }, body })
         : await callApi("POST /api/posts", { body });
@@ -115,9 +121,11 @@ function Composer({ existing }: { existing: PostDetail | null }) {
       ? null
       : selectedIds.length === 0
         ? "Choose at least one account."
-        : !text.trim()
-          ? "Write something to post."
-          : overLimit.length
+        : !text.trim() && media.length === 0
+          ? "Write something or attach a file."
+          : mediaProblems.length
+            ? mediaProblems[0]!
+            : overLimit.length
             ? `Too long for ${overLimit.map((p) => p.name).join(" and ")}.`
             : when === "later" && scheduledAt === null
               ? "Pick a date and time."
@@ -176,6 +184,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           <TextCounters text={text} providers={chosenProviders} />
           {error?.field === "text" ? <FieldError message={error.message} /> : null}
         </Card>
+        <MediaCard media={media} onChange={setMedia} problems={mediaProblems} serverError={error?.field === "mediaIds" ? error.message : null} />
       </div>
       <aside className="flex flex-[1_1_280px] flex-col gap-3">
         <Card>
@@ -219,7 +228,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           </button>
         ) : null}
         {blocker && !isBusy ? <p className="text-muted m-0 text-sm">{blocker}</p> : null}
-        {error && !["text", "accountIds", "schedule"].includes(error.field ?? "") ? (
+        {error && !["text", "accountIds", "schedule", "mediaIds"].includes(error.field ?? "") ? (
           <Notice tone="bad" role="alert">
             {error.message}
           </Notice>
@@ -252,5 +261,71 @@ function TextCounters({ text, providers }: { text: string; providers: ProviderSu
         );
       })}
     </div>
+  );
+}
+
+/** The files attached to the Post, with upload and remove. */
+function MediaCard({ media, onChange, problems, serverError }: { media: Media[]; onChange: (media: Media[]) => void; problems: string[]; serverError: string | null }) {
+  const [uploadingNames, setUploadingNames] = useState<string[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function addFiles(files: FileList | null) {
+    if (!files?.length) return;
+    setUploadError(null);
+    const list = [...files];
+    setUploadingNames((names) => [...names, ...list.map((f) => f.name)]);
+    let added = media;
+    for (const file of list) {
+      try {
+        added = [...added, await uploadFile(file)];
+        onChange(added);
+      } catch (caught) {
+        setUploadError(`${file.name}: ${readFormError(caught).message}`);
+      } finally {
+        setUploadingNames((names) => names.filter((n) => n !== file.name));
+      }
+    }
+  }
+
+  function remove(id: MediaId) {
+    onChange(media.filter((m) => m.id !== id));
+  }
+
+  return (
+    <Card>
+      <h2 className="font-display text-lg font-bold">Media</h2>
+      {media.map((item) => (
+        <div key={item.id} className="flex flex-wrap items-center gap-3.5">
+          <MediaTile media={item} />
+          <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-0.5 text-sm">
+            <b className="truncate">{item.filename}</b>
+            <span className="text-muted text-[13px]">
+              {[item.width && item.height ? `${item.width}×${item.height}` : "", item.durationMs ? formatDuration(item.durationMs) : "", formatSize(item.sizeBytes), "uploaded"]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
+          <button type="button" className={buttonClass()} onClick={() => remove(item.id)} aria-label={`Remove ${item.filename}`}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {uploadingNames.map((name) => (
+        <p key={name} role="status" className="text-muted m-0 text-sm">
+          Uploading {name}…
+        </p>
+      ))}
+      <label className={`${buttonClass()} self-start`}>
+        Add images or a video
+        <input type="file" multiple accept={MEDIA_TYPES.join(",")} className="sr-only" onChange={(e) => (void addFiles(e.target.files), (e.target.value = ""))} />
+      </label>
+      <p className="text-muted m-0 text-[13px]">
+        JPEG, PNG, GIF, WebP, MP4, MOV or WebM, up to 100 MB each. Files are deleted from Fanout once every account has the post; the post then links to the copies on
+        the networks.
+      </p>
+      {[...problems, ...(serverError ? [serverError] : []), ...(uploadError ? [uploadError] : [])].map((problem) => (
+        <FieldError key={problem} message={problem} />
+      ))}
+    </Card>
   );
 }

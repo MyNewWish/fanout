@@ -8,6 +8,7 @@
  */
 import { Hono } from "hono";
 import { accountRoutes } from "./api/account-routes";
+import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
 import { buildBootstrap } from "./api/bootstrap";
 import { postRoutes } from "./api/post-routes";
 import { providerRoutes } from "./api/provider-routes";
@@ -40,6 +41,8 @@ app.use(async (c, next) => {
 });
 
 app.route("/auth", authRoutes);
+// Public, but only with a valid signed link.
+app.route("/media", mediaLinkRoutes);
 
 app.use("/api/*", requireSameOrigin());
 app.route("/api", publicRoutes);
@@ -52,6 +55,7 @@ signedIn.route("/providers", providerRoutes);
 signedIn.route("/accounts", accountRoutes);
 signedIn.route("/posts", postRoutes);
 signedIn.route("/settings", settingsRoutes);
+signedIn.route("/media", mediaApiRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));

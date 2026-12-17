@@ -19,14 +19,18 @@ postRoutes.get("/", async (c) => {
   const query = c.req.query();
   const status = POST_STATUSES.includes(query.status as PostStatus) ? (query.status as PostStatus) : undefined;
   return c.json(
-    await listPostSummaries(c.env.DB, {
+    await listPostSummaries(
+      c.env,
+      {
       status,
       accountId: query.accountId as AccountId | undefined,
       providerId: query.providerId,
       search: query.search?.trim() || undefined,
       cursor: query.cursor,
       limit: query.limit ? Number(query.limit) : undefined,
-    }),
+      },
+      new URL(c.req.url).origin,
+    ),
   );
 });
 
@@ -34,7 +38,7 @@ postRoutes.post("/", async (c) => {
   const body = await readJsonObject(c.req.raw);
   if (!body) return createErrorResponse("validation", "Send the post as a JSON object.");
   try {
-    return c.json(await createPost(c.env, body as unknown as PostInput, "web"));
+    return c.json(await createPost(c.env, body as unknown as PostInput, "web", new URL(c.req.url).origin));
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;
@@ -42,7 +46,7 @@ postRoutes.post("/", async (c) => {
 });
 
 postRoutes.get("/:postId", async (c) => {
-  const detail = await readPostDetail(c.env.DB, c.req.param("postId") as PostId);
+  const detail = await readPostDetail(c.env, c.req.param("postId") as PostId, new URL(c.req.url).origin);
   return detail ? c.json(detail) : createErrorResponse("not_found", "No such post.");
 });
 
@@ -50,7 +54,7 @@ postRoutes.patch("/:postId", async (c) => {
   const body = await readJsonObject(c.req.raw);
   if (!body) return createErrorResponse("validation", "Send the changes as a JSON object.");
   try {
-    return c.json(await updatePost(c.env, c.req.param("postId") as PostId, body as Partial<PostInput>));
+    return c.json(await updatePost(c.env, c.req.param("postId") as PostId, body as Partial<PostInput>, new URL(c.req.url).origin));
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
     throw error;

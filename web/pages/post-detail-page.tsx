@@ -8,9 +8,11 @@ import type { PostDetail } from "../../shared/api";
 import type { Delivery, PostId } from "../../shared/domain";
 import { callApi, useApi } from "../api";
 import { BackLinkPage } from "../components/back-link-page";
+import { MediaTile } from "../components/media-tile";
 import { DeliveryStatusPill } from "../components/post-status";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { formatTime, formatWhen, summarizeText } from "../format";
+import { describeMediaCount, fillMissingThumbnail } from "../media";
 import { useBootstrap } from "../session";
 
 /** How often the page checks on a Post that is still posting. */
@@ -22,6 +24,16 @@ export function PostDetailPage() {
   const detail = useApi("GET /api/posts/:postId", { params: { postId } }, postId);
   const isPosting = detail.data?.post.status === "publishing";
   const reload = detail.reload;
+  const missingThumbnailIds = detail.data?.media.filter((m) => !m.thumbnailUrl && m.url).map((m) => m.id).join(",") ?? "";
+  // Media uploaded through MCP has no thumbnail yet: make it here, while the file still exists.
+  useEffect(() => {
+    if (!missingThumbnailIds || !detail.data) return;
+    void Promise.all(detail.data.media.map(fillMissingThumbnail)).then((results) => {
+      if (results.some(Boolean)) reload();
+    });
+    // Only when the set of files without a thumbnail changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingThumbnailIds]);
   useEffect(() => {
     if (!isPosting) return;
     const timer = setInterval(reload, REFRESH_MS);
@@ -104,7 +116,22 @@ function PostView({ detail }: { detail: PostDetail }) {
           </Card>
           <Card>
             <h2 className="font-display text-lg font-bold">Content</h2>
-            <p className="m-0 text-[15px] leading-relaxed whitespace-pre-wrap">{post.text}</p>
+            {post.text ? <p className="m-0 text-[15px] leading-relaxed whitespace-pre-wrap">{post.text}</p> : null}
+            {detail.media.length > 0 ? (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap gap-2">
+                  {detail.media.map((item) => (
+                    <MediaTile key={item.id} media={item} size={88} />
+                  ))}
+                </div>
+                <span className="text-muted text-[13px]">
+                  {describeMediaCount(detail.media)} ·{" "}
+                  {post.mediaDeletedAt || detail.media.every((m) => m.deletedAt)
+                    ? "deleted from Fanout after posting; the posts above link to the copies"
+                    : "kept until every account has the post, then deleted"}
+                </span>
+              </div>
+            ) : null}
           </Card>
         </div>
         <aside className="flex-[1_1_280px]">

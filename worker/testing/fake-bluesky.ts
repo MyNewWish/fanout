@@ -16,6 +16,8 @@ export interface CreatedBlueskyPost {
   repo: string;
   rkey: string;
   text: string;
+  /** The record's embed (images or video), if any. */
+  embed: { $type: string } | undefined;
 }
 
 /** A JWT with an `exp` an hour ahead, so the Provider doesn't renew the session. */
@@ -40,15 +42,19 @@ export function answerBluesky(network: FakeNetwork, { onCreate }: { onCreate?: F
   network.on(`POST ${BLUESKY_PDS}/xrpc/com.atproto.server.createSession`, async (request) => {
     const { identifier, password } = (await request.json()) as { identifier: string; password: string };
     if (password !== BLUESKY_APP_PASSWORD) return Response.json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, { status: 401 });
-    return Response.json({ accessJwt: createAccessJwt(), refreshJwt: "r.e30.s", did: `did:plc:${identifier.split(".")[0]}`, handle: identifier });
+    const did = `did:plc:${identifier.split(".")[0]}`;
+    network.on(`GET https://plc.directory/${did}`, () =>
+      Response.json({ id: did, service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.example.com" }] }),
+    );
+    return Response.json({ accessJwt: createAccessJwt(), refreshJwt: "r.e30.s", did, handle: identifier });
   });
   network.on(`POST ${BLUESKY_PDS}/xrpc/com.atproto.server.refreshSession`, () => Response.json({ accessJwt: createAccessJwt(), refreshJwt: "r.e30.s" }));
   network.on(`GET ${BLUESKY_PDS}/xrpc/app.bsky.actor.getProfile`, () => Response.json({ displayName: "Someone" }));
   const create: FakeHandler = async (request) => {
-    const body = (await request.json()) as { repo: string; rkey: string; record: { text: string } };
+    const body = (await request.json()) as { repo: string; rkey: string; record: { text: string; embed?: { $type: string } } };
     const uri = `at://${body.repo}/app.bsky.feed.post/${body.rkey}`;
     if (posts.some((p) => p.repo === body.repo && p.rkey === body.rkey)) return Response.json({ error: "InvalidRequest", message: "Record already exists" }, { status: 400 });
-    posts.push({ repo: body.repo, rkey: body.rkey, text: body.record.text });
+    posts.push({ repo: body.repo, rkey: body.rkey, text: body.record.text, embed: body.record.embed });
     return Response.json({ uri, cid: "cid" });
   };
   network.on(BLUESKY_CREATE_RECORD, async (request) => (onCreate ? onCreate(request) : create(request)));
@@ -57,5 +63,18 @@ export function answerBluesky(network: FakeNetwork, { onCreate }: { onCreate?: F
     const found = posts.find((p) => p.repo === query.get("repo") && p.rkey === query.get("rkey"));
     return found ? Response.json({ uri: `at://${found.repo}/app.bsky.feed.post/${found.rkey}` }) : Response.json({ error: "RecordNotFound" }, { status: 400 });
   });
+  network.on(`POST ${BLUESKY_PDS}/xrpc/com.atproto.repo.uploadBlob`, async (request) => {
+    const size = (await request.arrayBuffer()).byteLength;
+    return Response.json({ blob: { $type: "blob", ref: { $link: `blob-${size}` }, mimeType: request.headers.get("content-type"), size } });
+  });
+  // Video: a service token, the upload and its job (each account's PLC entry is added at login).
+  network.on(`GET ${BLUESKY_PDS}/xrpc/com.atproto.server.getServiceAuth`, () => Response.json({ token: "service-token" }));
+  network.on("POST https://video.bsky.app/xrpc/app.bsky.video.uploadVideo", async (request) => {
+    await request.arrayBuffer();
+    return Response.json({ jobId: "job-1", state: "JOB_STATE_CREATED" });
+  });
+  network.on("GET https://video.bsky.app/xrpc/app.bsky.video.getJobStatus", () =>
+    Response.json({ jobStatus: { jobId: "job-1", state: "JOB_STATE_COMPLETED", blob: { $type: "blob", ref: { $link: "video-blob" }, mimeType: "video/mp4", size: 1 } } }),
+  );
   return { posts, create };
 }

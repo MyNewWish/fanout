@@ -10,7 +10,9 @@ import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId } from ".
 import { markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
 import type { Env } from "../env";
 import type { StepResult } from "../provider";
+import { createMediaHandles, listMediaRows } from "../media/media-store";
 import { findProvider } from "../providers/registry";
+import { readSetting } from "../settings";
 import { RETRY_POLICY } from "../scheduler";
 import { addPostEvent, findDeliveryRow, findPostRow, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
 import { cancelDelivery, ensureDeliveryArmed } from "./delivery-alarm";
@@ -86,6 +88,10 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
   if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
   if (!account) return fail("This account was disconnected.");
 
+  const mediaRows = await listMediaRows(env.DB, JSON.parse(post.media_ids) as string[]);
+  if (mediaRows.some((m) => m.deleted_at !== null)) return fail("The post's media was deleted, so it can't be posted again. Duplicate the post and attach the files again.");
+  // Networks that fetch media themselves need a public address: the one recorded from signed-in visits.
+  const media = await createMediaHandles(env, mediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
   const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
   const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
   let result = await runStep(
@@ -106,7 +112,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
       },
       now: () => Date.now(),
     },
-    { text, media: [], options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
+    { text, media, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
   );
   if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
     result = createErrorResult(`${provider.name} kept processing for too long. Try again later.`);

@@ -4,6 +4,8 @@
 /** Posts, Deliveries and their timeline in D1. */
 import type { Page, PostDetail, PostSummary } from "../../shared/api";
 import type { AccountId, Delivery, DeliveryError, DeliveryId, Post, PostEvent, PostEventType, PostId, PostStatus, ProviderId } from "../../shared/domain";
+import type { Env } from "../env";
+import { listMediaRows, toMedia } from "../media/media-store";
 
 /** The longest page of posts. */
 export const MAX_PAGE_SIZE = 100;
@@ -98,8 +100,9 @@ export async function findDeliveryRow(db: D1Database, id: DeliveryId): Promise<D
   return db.prepare("SELECT * FROM deliveries WHERE id = ?").bind(id).first<DeliveryRow>();
 }
 
-/** Everything about one Post, or null. */
-export async function readPostDetail(db: D1Database, id: PostId): Promise<PostDetail | null> {
+/** Everything about one Post, or null. Media links are built for `origin`. */
+export async function readPostDetail(env: Env, id: PostId, origin: string): Promise<PostDetail | null> {
+  const db = env.DB;
   const [posts, deliveries, events] = await db.batch([
     db.prepare("SELECT * FROM posts WHERE id = ?").bind(id),
     db.prepare("SELECT * FROM deliveries WHERE post_id = ? ORDER BY position").bind(id),
@@ -107,11 +110,12 @@ export async function readPostDetail(db: D1Database, id: PostId): Promise<PostDe
   ]);
   const row = posts?.results[0] as PostRow | undefined;
   if (!row) return null;
+  const post = toPost(row);
+  const mediaRows = await listMediaRows(db, post.mediaIds);
   return {
-    post: toPost(row),
+    post,
     deliveries: (deliveries?.results as DeliveryRow[]).map(toDelivery),
-    // Media arrives with ticket 08.
-    media: [],
+    media: await Promise.all(mediaRows.map((m) => toMedia(env, m, origin))),
     events: (events?.results as EventRow[]).map(
       (e): PostEvent => ({ type: e.type, deliveryId: e.delivery_id as DeliveryId | null, message: e.message, createdAt: e.created_at }),
     ),
@@ -129,7 +133,8 @@ export interface PostListInput {
 }
 
 /** Posts newest first, a page at a time. The cursor is opaque to callers. */
-export async function listPostSummaries(db: D1Database, query: PostListInput): Promise<Page<PostSummary>> {
+export async function listPostSummaries(env: Env, query: PostListInput, origin: string): Promise<Page<PostSummary>> {
+  const db = env.DB;
   const limit = Math.min(Math.max(1, Math.floor(query.limit ?? DEFAULT_PAGE_SIZE)), MAX_PAGE_SIZE);
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -150,13 +155,18 @@ export async function listPostSummaries(db: D1Database, query: PostListInput): P
           .all<Pick<DeliveryRow, "id" | "post_id" | "account_id" | "provider_id" | "status" | "url">>()
       ).results
     : [];
+  const mediaRows = await listMediaRows(db, rows.flatMap((r) => toPost(r).mediaIds));
+  const thumbnailUrlsByPost = new Map<string, string[]>();
+  for (const media of await Promise.all(mediaRows.filter((m) => m.thumbnail_key).map((m) => toMedia(env, m, origin)))) {
+    if (media.postId && media.thumbnailUrl) thumbnailUrlsByPost.set(media.postId, [...(thumbnailUrlsByPost.get(media.postId) ?? []), media.thumbnailUrl]);
+  }
   return {
     items: rows.map((row) => ({
       ...toPost(row),
       deliveries: deliveries
         .filter((d) => d.post_id === row.id)
         .map((d) => ({ id: d.id as DeliveryId, accountId: d.account_id as AccountId, providerId: d.provider_id, status: d.status, url: d.url })),
-      thumbnailUrls: [],
+      thumbnailUrls: thumbnailUrlsByPost.get(row.id) ?? [],
     })),
     nextCursor: results.length > limit ? String(rows.at(-1)!.seq) : null,
   };

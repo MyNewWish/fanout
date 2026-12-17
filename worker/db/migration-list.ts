@@ -5,6 +5,7 @@ import initial from "../../migrations/0001_initial.sql";
 import signIn from "../../migrations/0002_sign_in.sql";
 import accounts from "../../migrations/0003_accounts.sql";
 import posts from "../../migrations/0004_posts.sql";
+import media from "../../migrations/0005_media.sql";
 import type { Migration } from "../migrations";
 
 /** Every migration file in migrations/, in order. Add a line here with each new file. */
@@ -13,4 +14,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 2, name: "sign_in", sql: signIn },
   { version: 3, name: "accounts", sql: accounts },
   { version: 4, name: "posts", sql: posts },
+  { version: 5, name: "media", sql: media },
 ];

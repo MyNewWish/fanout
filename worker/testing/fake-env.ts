@@ -9,6 +9,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Env } from "../env";
 import { DeliveryObject } from "../scheduler/delivery-object";
 import { FakeDurableObjectNamespace } from "./fake-durable-objects";
+import { FakeR2Bucket } from "./fake-r2";
 
 /** D1 rejects statements with more bound parameters than this. */
 const D1_PARAM_LIMIT = 100;
@@ -91,13 +92,13 @@ export class FakeD1 {
 }
 
 /** The Env tests get: real classes over in-memory bindings. */
-export type FakeEnv = Env & { DB: FakeD1; DELIVERY: FakeDurableObjectNamespace<DeliveryObject> };
+export type FakeEnv = Env & { DB: FakeD1; MEDIA: FakeR2Bucket; DELIVERY: FakeDurableObjectNamespace<DeliveryObject> };
 
 /** An Env for tests, with a fresh empty database. */
 export function createFakeEnv(): FakeEnv {
   const env: FakeEnv = {
     DB: new FakeD1(),
-    MEDIA: {} as R2Bucket,
+    MEDIA: new FakeR2Bucket(),
     OAUTH_KV: {} as KVNamespace,
     DELIVERY: new FakeDurableObjectNamespace((state) => new DeliveryObject(state, env)),
     ACCOUNT: {} as DurableObjectNamespace,
