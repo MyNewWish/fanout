@@ -277,6 +277,8 @@ export interface SetupState {
   signInProviders: SignInProvider[];
   /** Blocking configuration problems only; empty once sign-in works, so a working instance reveals nothing. */
   configurationProblems: ConfigurationProblem[];
+  /** True when ENCRYPTION_KEY is missing or too short on a fresh instance, so the setup page offers a new key. */
+  needsEncryptionKey: boolean;
   /** Callback URLs to register with GitHub and Google. */
   callbackUrls: { github: string; google: string };
 }

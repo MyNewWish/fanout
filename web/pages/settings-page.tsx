@@ -211,10 +211,11 @@ function EmailCard() {
               Onboard your domain in <b>Email Service</b> and verify each address that should get alerts.
             </li>
             <li>
-              Add the <Code>EMAIL</Code> binding to the Worker.
+              Add the <Code>EMAIL</Code> binding to <Code>wrangler.jsonc</Code>: <Code>{'"send_email": [{ "name": "EMAIL" }]'}</Code>.
             </li>
             <li>
-              Set the secrets <Code>EMAIL_FROM</Code> and <Code>NOTIFY_EMAILS</Code>, then redeploy.
+              Set the secret <Code>EMAIL_FROM</Code>: a sender address on that domain. Optionally set <Code>NOTIFY_EMAILS</Code>: who gets
+              alerts, separated by commas (without it, alerts go to <Code>ALLOWED_EMAILS</Code>). Then deploy again.
             </li>
           </ol>
           <a className="text-accent text-sm font-semibold" href="https://developers.cloudflare.com/email-service/" target="_blank" rel="noreferrer">

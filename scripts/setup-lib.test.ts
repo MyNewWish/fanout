@@ -2,8 +2,10 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 // The guided setup's decisions (scripts/setup-lib.mjs).
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildCommand, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
+import { buildCommand, generateKey, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
   it("first setup: writes the typed emails and generates the encryption key", () => {
@@ -68,5 +70,20 @@ describe("buildCommand", () => {
 
   it("goes through the shell on Windows, where npm and npx are .cmd shims", () => {
     expect(buildCommand("npx", ["wrangler", "deploy"], "win32")).toEqual({ file: "npx wrangler deploy", args: [], shell: true });
+  });
+});
+
+describe("generateKey", () => {
+  it("makes a base64 ENCRYPTION_KEY of 32 random bytes, different each time", () => {
+    const key = generateKey();
+    expect(key).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(Buffer.from(key, "base64")).toHaveLength(32);
+    expect(generateKey()).not.toBe(key);
+  });
+
+  it("npm run generate-key prints one key and nothing else", () => {
+    const script = fileURLToPath(new URL("./generate-key.mjs", import.meta.url));
+    const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
+    expect(output).toMatch(/^[A-Za-z0-9+/]{43}=\n$/);
   });
 });

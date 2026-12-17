@@ -7,9 +7,8 @@
 // replaced, and an empty answer keeps the current allowlist.
 // Usage: npm run setup
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import { buildCommand, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
+import { buildCommand, generateKey, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
 
 /**
  * Runs npm or npx. `input` goes to stdin: secrets are passed this way, never as arguments.
@@ -115,7 +114,7 @@ async function main() {
     console.log("Keeping your current allowed emails.");
   }
   if (plan.encryptionKey === "generate") {
-    runOrExit("npx", ["wrangler", "secret", "put", "ENCRYPTION_KEY"], { input: randomBytes(32).toString("base64") });
+    runOrExit("npx", ["wrangler", "secret", "put", "ENCRYPTION_KEY"], { input: generateKey() });
   } else {
     console.log("Keeping your existing ENCRYPTION_KEY (replacing it would disconnect every account).");
   }

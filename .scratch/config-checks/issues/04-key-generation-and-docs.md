@@ -6,8 +6,8 @@ Spec: `../spec.md` (sections "Generating a key", "Documentation and guidance to 
 
 **Blocked by:** 01, 02, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `npm run generate-key` prints a value that decodes to 32 bytes (tested with the setup script tests)
-- [ ] The setup page offers a generated key, never sent to the Worker
-- [ ] Every document listed in the spec is updated and consistent
+- [x] `npm run generate-key` prints a value that decodes to 32 bytes (tested with the setup script tests)
+- [x] The setup page offers a generated key, never sent to the Worker
+- [x] Every document listed in the spec is updated and consistent

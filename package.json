@@ -14,6 +14,7 @@
     "build": "vite build",
     "deploy": "npm run build && wrangler deploy",
     "setup": "node scripts/setup.mjs",
+    "generate-key": "node scripts/generate-key.mjs",
     "typecheck": "tsc -p tsconfig.shared.json && tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run --typecheck",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && wrangler deploy --dry-run --outdir .out",
@@ -24,10 +25,10 @@
   "cloudflare": {
     "bindings": {
       "ALLOWED_EMAILS": {
-        "description": "Email addresses allowed to sign in, separated by commas. Only these people can use your instance."
+        "description": "Email addresses allowed to sign in, separated by commas (not semicolons or new lines). Only these people can use your instance."
       },
       "ENCRYPTION_KEY": {
-        "description": "A long random string that encrypts your tokens and Provider App secrets. Generate one with `openssl rand -base64 32` and keep it safe: changing it later disconnects every account."
+        "description": "A random key of at least 32 characters that protects your saved logins and Provider App secrets. Run `npm run generate-key` (or `openssl rand -base64 32`), or, without a terminal, type a placeholder now: your Fanout's setup page then offers a generated key to copy into the Cloudflare dashboard. Keep it safe: changing it later means reconnecting each Account and saving each Provider App again."
       }
     }
   },
