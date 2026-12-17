@@ -37,7 +37,10 @@ export function findMediaProblems(providerName: string, limits: ContentLimits, m
   const images = media.filter((m) => m.kind === "image");
   const videos = media.filter((m) => m.kind === "video");
   const problems: string[] = [];
-  if (limits.needsMedia && media.length === 0) problems.push(`${providerName} needs an image or a video.`);
+  if (limits.needsMedia && media.length === 0) {
+    const kinds = [limits.images.maxCount > 0 ? "an image" : null, limits.videos.maxCount > 0 ? "a video" : null].filter(Boolean);
+    problems.push(`${providerName} needs ${kinds.join(" or ") || "media"}.`);
+  }
   if (!limits.allowsMixedMedia && images.length > 0 && videos.length > 0) problems.push(`${providerName} can't mix images and a video in one post.`);
   problems.push(...checkKind(providerName, limits.images, images, "image"), ...checkKind(providerName, limits.videos, videos, "video"));
   return [...new Set(problems)];

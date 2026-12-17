@@ -314,6 +314,7 @@ export const tiktokProvider = defineProvider({
   // Logins last a day; the refresh token a year, renewed with each refresh.
   tokenRefresh: {
     refreshAheadMs: 60 * 60_000,
+    isRenewedInBackground: false,
     canRefresh: (tokens) => tokens.refreshToken !== null,
     refreshTokens: (ctx) =>
       requestTokens(ctx.fetch, ctx.app, { grant_type: "refresh_token", refresh_token: ctx.account.tokens.refreshToken ?? "" }, "TikTok login renewal failed", ctx.account.tokens),

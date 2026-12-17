@@ -54,6 +54,7 @@ export const renewingProvider = defineProvider({
   },
   tokenRefresh: {
     refreshAheadMs: 10 * 60_000,
+    isRenewedInBackground: true,
     canRefresh: (tokens: Tokens) => tokens.refreshToken !== null,
     async refreshTokens(ctx) {
       const response = await ctx.fetch(`${ORIGIN}/token`, { method: "POST", body: ctx.account.tokens.refreshToken });

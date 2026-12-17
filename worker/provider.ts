@@ -84,11 +84,15 @@ export type ConnectMethod = OAuthConnect | CredentialsConnect;
 
 /** How a Provider renews a login. The scheduler decides when; the Provider only knows how. */
 export interface TokenRefresh {
-  /**
-   * How long before `expiresAt` to refresh. Logins that can only be extended while still valid
-   * (Meta: 60 days) use a wide window; the cron refreshes inside it even with no post due.
-   */
+  /** How long before `expiresAt` to refresh. */
   refreshAheadMs: Millis;
+  /**
+   * True for logins that die unless renewed while still valid (Meta's 60-day logins): the cron renews
+   * them inside `refreshAheadMs` even with no post due. Others renew just before a Step.
+   */
+  isRenewedInBackground: boolean;
+  /** How long before a login that can't renew dies to warn; default 7 days. Shorter for short logins (YouTube's 7-day Testing logins). */
+  expiryWarningMs?: Millis;
   /** False when this login can't be refreshed (LinkedIn without a refresh token); the user is warned 7 days ahead instead. */
   canRefresh(tokens: Tokens): boolean;
   refreshTokens(ctx: ProviderContext): Promise<Tokens>;
@@ -126,6 +130,8 @@ export interface MediaHandle extends MediaFacts {
 /** What a publish Step receives. */
 export interface StepInput<Options> extends Omit<PostDraft<Options>, "media"> {
   media: MediaHandle[];
+  /** Files an option points at (YouTube's custom thumbnail), by option key. */
+  optionMedia?: Record<string, MediaHandle>;
   /** What the previous Step of this attempt saved; {} on the first Step. */
   state: JsonObject;
   /** 1 on the first Step of this attempt. */
@@ -203,4 +209,12 @@ export function defineProvider<Options extends z.ZodObject>(provider: Provider<O
 /** The Provider's options as JSON Schema, for the composer's generated fields. */
 export function toOptionsJsonSchema(provider: AnyProvider): JsonObject {
   return z.toJSONSchema(provider.options, { io: "input" }) as JsonObject;
+}
+
+/** Options that hold the id of an uploaded file, marked `.meta({ "x-media": "image" })` in the schema. */
+export function listOptionMediaKeys(provider: AnyProvider): string[] {
+  const properties = (toOptionsJsonSchema(provider).properties ?? {}) as Record<string, JsonObject>;
+  return Object.entries(properties)
+    .filter(([, schema]) => typeof schema["x-media"] === "string")
+    .map(([key]) => key);
 }

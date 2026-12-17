@@ -119,6 +119,7 @@ export const threadsProvider = defineProvider({
   // https://developers.facebook.com/docs/threads/get-started/long-lived-tokens
   tokenRefresh: {
     refreshAheadMs: META_REFRESH_AHEAD_MS,
+    isRenewedInBackground: true,
     canRefresh: () => true,
     async refreshTokens(ctx) {
       const data = await callGraph(ctx.fetch, `${HOST}/refresh_access_token?grant_type=th_refresh_token`, ctx.account.tokens.accessToken, "Threads login renewal");

@@ -269,6 +269,7 @@ export const linkedinProvider = defineProvider({
   // Only approved partner apps get refresh tokens; others reconnect when the 60-day login ends.
   tokenRefresh: {
     refreshAheadMs: 7 * 86_400_000,
+    isRenewedInBackground: false,
     canRefresh: (tokens) => tokens.refreshToken !== null,
     refreshTokens: (ctx) =>
       requestTokens(ctx.fetch, ctx.app, { grant_type: "refresh_token", refresh_token: ctx.account.tokens.refreshToken ?? "" }, "LinkedIn login renewal failed", ctx.account.tokens),

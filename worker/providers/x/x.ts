@@ -336,6 +336,7 @@ export const xProvider = defineProvider({
   },
   tokenRefresh: {
     refreshAheadMs: REFRESH_AHEAD_MS,
+    isRenewedInBackground: false,
     canRefresh: (tokens) => tokens.refreshToken !== null,
     refreshTokens: (ctx) =>
       requestTokens(ctx.fetch, ctx.app, { grant_type: "refresh_token", refresh_token: ctx.account.tokens.refreshToken ?? "" }, "X login renewal failed", ctx.account.tokens),

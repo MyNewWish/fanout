@@ -58,6 +58,7 @@ export const echoProvider = defineProvider({
   },
   tokenRefresh: {
     refreshAheadMs: 5 * 60_000,
+    isRenewedInBackground: false,
     canRefresh: (tokens) => tokens.refreshToken !== null,
     async refreshTokens({ account, fetch }) {
       const res = await fetch(`${ECHO_API}/token`, { method: "POST", body: new URLSearchParams({ refresh_token: account.tokens.refreshToken ?? "" }) });

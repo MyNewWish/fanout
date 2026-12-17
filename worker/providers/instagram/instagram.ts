@@ -136,6 +136,7 @@ export const instagramProvider = defineProvider({
   // Long-lived logins renew themselves while valid and at least a day old (Instagram business login docs).
   tokenRefresh: {
     refreshAheadMs: META_REFRESH_AHEAD_MS,
+    isRenewedInBackground: true,
     canRefresh: () => true,
     async refreshTokens(ctx) {
       const data = await callGraph(ctx.fetch, `${HOST}/refresh_access_token?grant_type=ig_refresh_token`, ctx.account.tokens.accessToken, "Instagram login renewal");

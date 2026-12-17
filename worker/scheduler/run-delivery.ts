@@ -13,7 +13,7 @@ import { readAppCredentials } from "../accounts/provider-app-store";
 import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import type { Env } from "../env";
-import type { StepResult } from "../provider";
+import { listOptionMediaKeys, type StepResult } from "../provider";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
 import { createMediaHandles, listMediaRows, toMediaFacts } from "../media/media-store";
 import { findProvider } from "../providers/registry";
@@ -124,6 +124,12 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
   // Networks that fetch media themselves need a public address: the one recorded from signed-in visits.
   const media = await createMediaHandles(env, mediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
   const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
+  // Files options point at (YouTube's thumbnail), by option key.
+  const optionMediaIds = listOptionMediaKeys(provider).flatMap((key) => (typeof options[key] === "string" ? [[key, options[key]] as const] : []));
+  const optionMediaRows = await listMediaRows(env.DB, optionMediaIds.map(([, id]) => id));
+  if (optionMediaRows.length !== optionMediaIds.length || optionMediaRows.some((m) => m.deleted_at !== null)) return fail("An image the post's options point at is missing from Fanout. Edit the post and choose it again.");
+  const optionHandles = await createMediaHandles(env, optionMediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
+  const optionMedia = Object.fromEntries(optionMediaIds.map(([key, id]) => [key, optionHandles.find((h) => h.id === id)!]));
   const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
   let result = await runStep(
     provider,
@@ -143,7 +149,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
       },
       now: () => Date.now(),
     },
-    { text, media, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
+    { text, media, optionMedia, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
   );
   if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
     result = createErrorResult(`${provider.name} kept processing for too long. Try again later.`);

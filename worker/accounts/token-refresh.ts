@@ -95,21 +95,20 @@ export async function keepLoginsAlive(env: Env, now: number): Promise<void> {
       await env.DB.batch(buildNeedsReconnect(env, accountId, `${provider.name} · ${row.label} has expired and needs reconnecting.`, now));
       continue;
     }
-    const refreshAheadMs = provider.tokenRefresh?.refreshAheadMs;
-    // Only logins that die unless renewed in time (a refresh token that expires, Meta's 60-day tokens).
-    // Others (X) renew just before a Step: renewing every two hours for nothing would waste calls.
-    const isRenewalDeadline = row.reconnect_at !== null;
-    if (refreshAheadMs !== undefined && isRenewalDeadline && row.token_expires_at !== null && row.token_expires_at - refreshAheadMs <= now && renewalCount < MAX_RENEWALS_PER_RUN) {
+    const refresh = provider.tokenRefresh;
+    // Others (X, YouTube) renew just before a Step: renewing hourly logins for nothing would waste calls.
+    if (refresh?.isRenewedInBackground && row.token_expires_at !== null && row.token_expires_at - refresh.refreshAheadMs <= now && renewalCount < MAX_RENEWALS_PER_RUN) {
       renewalCount++;
       const outcome = await requestRenewal(env, accountId);
       if (outcome !== "not_due") continue;
     }
-    if (row.reconnect_at !== null && row.reconnect_at - EXPIRY_WARNING_MS <= now) await warnOnce(env, provider, row, now);
+    const warningMs = refresh?.expiryWarningMs ?? EXPIRY_WARNING_MS;
+    if (row.reconnect_at !== null && row.reconnect_at - warningMs <= now) await warnOnce(env, provider, row, warningMs, now);
   }
 }
 
 /** Raises a login_expiring Notification, once per expiry. */
-async function warnOnce(env: Env, provider: AnyProvider, row: LoginRow, now: number): Promise<void> {
+async function warnOnce(env: Env, provider: AnyProvider, row: LoginRow, warningMs: number, now: number): Promise<void> {
   const days = Math.max(1, Math.ceil((row.reconnect_at! - now) / DAY_MS));
   await env.DB.prepare(
     `INSERT INTO notifications (id, kind, message, suggestion, post_id, delivery_id, account_id, created_at)
@@ -122,7 +121,7 @@ async function warnOnce(env: Env, provider: AnyProvider, row: LoginRow, now: num
       "Reconnect it before then.",
       row.id,
       now,
-      row.reconnect_at! - EXPIRY_WARNING_MS - DAY_MS,
+      row.reconnect_at! - warningMs - DAY_MS,
     )
     .run();
 }
