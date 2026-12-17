@@ -156,6 +156,13 @@ export interface McpClient {
   lastUsedAt: Millis | null;
 }
 
+/** Approving or declining an MCP client on the approval page. */
+export interface McpConsentRequest {
+  /** The handle /authorize put in the page's URL; it works once, in this browser. */
+  handle: string;
+  decision: "approve" | "deny";
+}
+
 /** Instance-wide settings. */
 export interface Settings {
   timezone: string;
@@ -280,6 +287,8 @@ export interface ApiRoutes {
   /** Sends a test email. Error: conflict when email isn't configured. */
   "POST /api/settings/test-email": Route<{ res: { sentTo: string[] } }>;
 
+  /** The approval page's decision; the browser then goes to redirectTo, back to the client. */
+  "POST /api/mcp-consent": Route<{ body: McpConsentRequest; res: { redirectTo: string } }>;
   "GET /api/mcp-clients": Route<{ res: McpClient[] }>;
   "DELETE /api/mcp-clients/:mcpClientId": Route<{ params: { mcpClientId: McpClientId }; res: NoContent }>;
 }

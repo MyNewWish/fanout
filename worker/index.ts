@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * The Worker: sign-in under /auth, the API under /api (later also OAuth callbacks, MCP and media), the
+ * The Worker: sign-in under /auth, the API under /api, networks' sign-ins under /oauth, media, MCP, the
  * 15-minute cron safety net, and the Durable Object classes. Static assets are served by Cloudflare
  * before the Worker runs, with the same security headers (see web's `_headers`).
  */
@@ -28,6 +28,10 @@ import type { AppEnv } from "./http/app-env";
 import { createErrorResponse } from "./http/errors";
 import { requireSameOrigin } from "./http/same-origin";
 import { addSecurityHeaders } from "./http/security-headers";
+import { authorizeRoutes, mcpClientRoutes } from "./mcp/authorize-routes";
+import { mcpApiHandler } from "./mcp/mcp-handler";
+import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
+import { findOAuthServer } from "./mcp/oauth-server";
 
 export { AccountObject } from "./scheduler/account-object";
 export { DeliveryObject } from "./scheduler/delivery-object";
@@ -50,6 +54,8 @@ app.route("/auth", authRoutes);
 app.route("/media", mediaLinkRoutes);
 // A network's sign-in returns here when connecting an Account.
 app.route("/oauth", connectCallbackRoutes);
+// An MCP client's sign-in starts here; the dashboard asks for approval.
+app.route("/", authorizeRoutes);
 
 app.use("/api/*", requireSameOrigin());
 app.route("/api", publicRoutes);
@@ -65,6 +71,7 @@ signedIn.route("/settings", settingsRoutes);
 signedIn.route("/media", mediaApiRoutes);
 signedIn.route("/notifications", notificationRoutes);
 signedIn.route("/budgets", budgetRoutes);
+signedIn.route("/", mcpClientRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));
@@ -73,13 +80,19 @@ app.onError((error) => {
   return createErrorResponse("internal", "Something went wrong.");
 });
 
-/** The Worker's entry: Cloudflare requires it as the default export. */
+/**
+ * The Worker's entry: Cloudflare requires it as the default export. Requests pass through the MCP
+ * OAuth provider, which serves discovery, tokens and /mcp, and hands everything else to the app.
+ */
 export default {
-  fetch: app.fetch,
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    return findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
+  },
   async scheduled(_controller, env) {
     await ensureMigrated(env.DB);
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
+    await deleteExpiredIdempotencyKeys(env.DB, now);
     await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     await keepLoginsAlive(env, now);

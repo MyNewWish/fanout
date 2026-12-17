@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { buildMcpTools, MCP_TOOL_NAMES } from "./mcp";
-import { echoProvider } from "./testing/echo-provider";
+import { buildMcpTools, MCP_TOOL_NAMES } from "./tools";
+import { echoProvider } from "../testing/echo-provider";
 
 const tools = buildMcpTools([echoProvider]);
 const accountId = "acc_1";

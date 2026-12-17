@@ -5,6 +5,7 @@
  * Test doubles for the Worker's bindings (spec, seam 1). D1 runs on node:sqlite with D1's
  * transactional `batch` and its 100-bound-parameter cap; the rest are empty until a ticket needs them.
  */
+import { FakeKV } from "./fake-kv";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Env } from "../env";
 import { AccountObject } from "../scheduler/account-object";
@@ -100,7 +101,7 @@ export function createFakeEnv(): FakeEnv {
   const env: FakeEnv = {
     DB: new FakeD1(),
     MEDIA: new FakeR2Bucket(),
-    OAUTH_KV: {} as KVNamespace,
+    OAUTH_KV: new FakeKV() as unknown as KVNamespace,
     DELIVERY: new FakeDurableObjectNamespace((state) => new DeliveryObject(state, env)),
     ACCOUNT: new FakeDurableObjectNamespace((state) => new AccountObject(state, env)),
     ASSETS: {} as Fetcher,

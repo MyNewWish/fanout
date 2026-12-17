@@ -5,6 +5,7 @@
  * The Worker's bindings and deploy-time configuration. Secrets live in Cloudflare only: never in the
  * repo or the database, and never changeable from inside the app.
  */
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { AccountObject } from "./scheduler/account-object";
 import type { DeliveryObject } from "./scheduler/delivery-object";
 
@@ -19,6 +20,8 @@ export interface Env {
   /** One object per Account; serialises token refreshes (rotating refresh tokens work only once). */
   ACCOUNT: DurableObjectNamespace<AccountObject>;
   ASSETS: Fetcher;
+  /** Set by workers-oauth-provider on requests it hands to the app: the MCP authorisation helpers. */
+  OAUTH_PROVIDER?: OAuthHelpers;
   /** Optional Cloudflare Email Service binding. Not in the default config; email is off without it. */
   EMAIL?: SendEmail;
 

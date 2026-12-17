@@ -9,10 +9,9 @@ import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
 import { createPost, duplicatePost, PostRejectedError, updatePost } from "../posts/create-post";
-import { deletePostRows, findPostRow, listDeliveryIds, listPostSummaries, readPostDetail } from "../posts/post-store";
-import { cancelDelivery } from "../scheduler/delivery-alarm";
+import { deletePost } from "../posts/delete-post";
+import { listPostSummaries, readPostDetail } from "../posts/post-store";
 import { retryDeliveries } from "../scheduler/retry-deliveries";
-import { deleteAllPostMedia } from "../media/media-cleanup";
 
 /** The /api/posts routes; signed in. */
 export const postRoutes = new Hono<AppEnv>();
@@ -85,12 +84,6 @@ postRoutes.post("/:postId/duplicate", async (c) => {
 });
 
 postRoutes.delete("/:postId", async (c) => {
-  const postId = c.req.param("postId") as PostId;
-  if (!(await findPostRow(c.env.DB, postId))) return createErrorResponse("not_found", "No such post.");
-  const deliveryIds = await listDeliveryIds(c.env.DB, postId);
-  // Rows first: an alarm that fires meanwhile finds nothing to do.
-  await deletePostRows(c.env.DB, postId);
-  await deleteAllPostMedia(c.env, postId);
-  await Promise.all(deliveryIds.map((id) => cancelDelivery(c.env, id).catch((error: unknown) => console.error(`Couldn't cancel delivery ${id}:`, error))));
+  if (!(await deletePost(c.env, c.req.param("postId") as PostId))) return createErrorResponse("not_found", "No such post.");
   return c.body(null, 204);
 });

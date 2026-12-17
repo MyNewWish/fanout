@@ -7,7 +7,7 @@ import type { MediaId } from "../../shared/domain";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
-import { isMediaLinkValid } from "../media/media-links";
+import { isMediaLinkValid, readUploadLink } from "../media/media-links";
 import { checkThumbnail, findMediaRow, MediaRejectedError, serveMediaObject, storeThumbnail, storeUpload, toMedia } from "../media/media-store";
 
 /** A whole number from a header, or null. */
@@ -63,6 +63,25 @@ mediaApiRoutes.put("/:mediaId/thumbnail", async (c) => {
 
 /** /media/:mediaId and /media/:mediaId/thumbnail: public, but only with a valid signed link. */
 export const mediaLinkRoutes = new Hono<{ Bindings: Env }>();
+
+/** An MCP client's upload, to the single-use URL create_media_upload returned. */
+mediaLinkRoutes.put("/uploads/:mediaId", async (c) => {
+  const request = c.req.raw;
+  const grant = await readUploadLink(c.env.ENCRYPTION_KEY, c.req.param("mediaId") as MediaId, new URL(request.url));
+  if (!grant) return createErrorResponse("validation", "This upload URL is invalid or has expired. Ask for a new one with create_media_upload.");
+  if (await findMediaRow(c.env.DB, grant.mediaId)) return createErrorResponse("conflict", "This upload URL was already used. Ask for a new one with create_media_upload.");
+  const type = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (type !== grant.type) return createErrorResponse("validation", `Send the file with Content-Type: ${grant.type}, as the upload was created.`);
+  if (Number(request.headers.get("content-length")) !== grant.sizeBytes) return createErrorResponse("validation", `Send exactly ${grant.sizeBytes} bytes, with that Content-Length, as the upload was created.`);
+  if (!request.body) return createErrorResponse("validation", "Send the file as the request body.");
+  try {
+    const row = await storeUpload(c.env, request.body, { id: grant.mediaId, type, sizeBytes: grant.sizeBytes, filename: grant.filename, durationMs: null, width: null, height: null });
+    return c.json(await toMedia(c.env, row, new URL(request.url).origin));
+  } catch (error) {
+    if (error instanceof MediaRejectedError) return createErrorResponse("validation", error.message);
+    throw error;
+  }
+});
 
 mediaLinkRoutes.get("/:mediaId/thumbnail", async (c) => {
   const mediaId = c.req.param("mediaId") as MediaId;

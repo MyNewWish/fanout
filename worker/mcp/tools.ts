@@ -9,10 +9,10 @@
  * built from the registry. Results reuse the internal API's shapes (CODING_STANDARDS.md section 4).
  */
 import { z } from "zod";
-import type { NeedsBrowser, PostDetail, PostSummary, Page, AccountSummary, ProviderSummary } from "../shared/api";
-import type { BudgetCheck, MediaId, Millis, PostId } from "../shared/domain";
-import { MAX_UPLOAD_BYTES, MEDIA_TYPES, POST_STATUSES } from "../shared/domain";
-import type { AnyProvider } from "./provider";
+import type { NeedsBrowser, PostDetail, PostSummary, Page, AccountSummary, ProviderSummary } from "../../shared/api";
+import type { BudgetCheck, MediaId, Millis, PostId } from "../../shared/domain";
+import { MAX_UPLOAD_BYTES, MEDIA_TYPES, POST_STATUSES } from "../../shared/domain";
+import type { AnyProvider } from "../provider";
 
 /** Every tool the MCP server offers. */
 export const MCP_TOOL_NAMES = [

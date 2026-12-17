@@ -44,6 +44,8 @@ export function checkThumbnail(type: string, sizeBytes: number): void {
 export interface UploadInput extends Pick<Media, "filename" | "sizeBytes" | "durationMs" | "width" | "height"> {
   /** Not yet checked against MEDIA_TYPES. */
   type: string;
+  /** The id chosen in advance (an MCP upload URL names it); a new one otherwise. */
+  id?: MediaId;
 }
 
 function readKind(type: MediaType): MediaKind {
@@ -69,7 +71,7 @@ async function putStream(env: Env, key: string, body: ReadableStream, sizeBytes:
 /** Stores an upload and returns its row. */
 export async function storeUpload(env: Env, body: ReadableStream, input: UploadInput): Promise<MediaRow> {
   const type = checkUpload(input);
-  const id = createId<MediaId>("med");
+  const id = input.id ?? createId<MediaId>("med");
   const safeName = input.filename.replace(/[^\w.-]+/g, "_").slice(-80) || "file";
   const key = `media/${id}/${safeName}`;
   await putStream(env, key, body, input.sizeBytes, type);

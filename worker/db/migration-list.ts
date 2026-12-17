@@ -8,6 +8,7 @@ import posts from "../../migrations/0004_posts.sql";
 import media from "../../migrations/0005_media.sql";
 import retries from "../../migrations/0006_retries.sql";
 import budgets from "../../migrations/0007_budgets.sql";
+import mcp from "../../migrations/0008_mcp.sql";
 import type { Migration } from "../migrations";
 
 /** Every migration file in migrations/, in order. Add a line here with each new file. */
@@ -19,4 +20,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, name: "media", sql: media },
   { version: 6, name: "retries", sql: retries },
   { version: 7, name: "budgets", sql: budgets },
+  { version: 8, name: "mcp", sql: mcp },
 ];
