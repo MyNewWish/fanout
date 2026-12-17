@@ -3,6 +3,7 @@
 
 /** /api/settings: instance-wide settings. Secrets are never settings: they live in Cloudflare. */
 import { Hono } from "hono";
+import { recordActivity } from "../activity/activity-log";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
@@ -52,6 +53,8 @@ settingsRoutes.patch("/", async (c) => {
       return createErrorResponse("validation", "Pick a time zone from the list, such as Europe/Lisbon.", "timezone");
     }
     await writeSetting(c.env.DB, "timezone", body.timezone);
+    // Only the names of the changed settings, never their values.
+    await recordActivity(c.env.DB, c.get("actor"), { action: "settings_update", target: { kind: "settings" }, detail: { settings: ["timezone"] } });
   }
   return c.json(await readSettings(c.env));
 });

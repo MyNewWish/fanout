@@ -3,6 +3,7 @@
 
 /** /api/accounts: list, rename, disconnect, and composer hints. */
 import { Hono } from "hono";
+import { recordActivity } from "../activity/activity-log";
 import type { AccountId } from "../../shared/domain";
 import type { ComposerHints } from "../../shared/provider-data";
 import { readAppCredentials } from "../accounts/provider-app-store";
@@ -33,6 +34,7 @@ accountRoutes.patch("/:accountId", async (c) => {
     if (!label || label.length > MAX_LABEL_LENGTH) return createErrorResponse("validation", `A label needs 1 to ${MAX_LABEL_LENGTH} characters.`, "label");
     const renamed = await renameAccount(c.env.DB, id, label);
     if (!renamed) return createErrorResponse("not_found", "No such account.");
+    await recordActivity(c.env.DB, c.get("actor"), { action: "account_update", target: { kind: "account", id, label }, detail: { providerId: renamed.providerId } });
     return c.json(await toAccountSummary(c.env.DB, renamed, Date.now()));
   }
   const account = await findAccount(c.env.DB, id);
@@ -42,9 +44,11 @@ accountRoutes.patch("/:accountId", async (c) => {
 
 accountRoutes.delete("/:accountId", async (c) => {
   const accountId = c.req.param("accountId") as AccountId;
-  if (!(await findAccount(c.env.DB, accountId))) return createErrorResponse("not_found", "No such account.");
+  const account = await findAccount(c.env.DB, accountId);
+  if (!account) return createErrorResponse("not_found", "No such account.");
   await stopAccountDeliveries(c.env, accountId, "The account was disconnected.");
   await deleteAccount(c.env.DB, accountId);
+  await recordActivity(c.env.DB, c.get("actor"), { action: "account_remove", target: { kind: "account", id: accountId, label: account.label }, detail: { providerId: account.providerId } });
   return c.body(null, 204);
 });
 

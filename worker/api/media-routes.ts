@@ -3,6 +3,7 @@
 
 /** /api/media (signed in) and the public, signed /media links. */
 import { Hono } from "hono";
+import { recordActivity } from "../activity/activity-log";
 import type { MediaId } from "../../shared/domain";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
@@ -39,7 +40,9 @@ mediaApiRoutes.post("/", async (c) => {
       width: readNumberHeader(request, "x-width"),
       height: readNumberHeader(request, "x-height"),
     });
-    return c.json(await toMedia(c.env, row, new URL(request.url).origin));
+    const media = await toMedia(c.env, row, new URL(request.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), { action: "media_upload", target: { kind: "media", id: media.id }, detail: { type: media.type, sizeBytes: media.sizeBytes } });
+    return c.json(media);
   } catch (error) {
     if (error instanceof MediaRejectedError) return createErrorResponse("validation", error.message);
     throw error;
