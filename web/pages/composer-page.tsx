@@ -7,11 +7,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import type { AccountSummary, PostDetail, ProviderSummary } from "../../shared/api";
 import { findMediaProblems } from "../../shared/check-media";
 import { countText } from "../../shared/count-text";
-import { MEDIA_TYPES, type AccountId, type BudgetCheck, type Media, type MediaId, type PostId, type Schedule } from "../../shared/domain";
+import { MEDIA_TYPES, type AccountId, type BudgetCheck, type JsonObject, type Media, type MediaId, type PostId, type ProviderId, type Schedule } from "../../shared/domain";
 import { fromWallTime, toWallTime } from "../../shared/wall-time";
 import { callApi, readFormError, useApi, type FormError } from "../api";
 import { INPUT_CLASS } from "../components/field-input";
 import { MediaTile } from "../components/media-tile";
+import { listOptions, ProviderOptionsCard } from "../components/provider-options";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { formatWhen } from "../format";
@@ -25,6 +26,8 @@ const WHEN_CHOICES = [
   { kind: "draft", label: "Keep as draft" },
 ] as const;
 type WhenKind = (typeof WHEN_CHOICES)[number]["kind"];
+/** Fields whose errors show next to them rather than at the bottom. */
+const FIELDS_SHOWN_INLINE = ["text", "accountIds", "schedule", "mediaIds"];
 
 /** A new Post. */
 export function ComposerPage() {
@@ -68,6 +71,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
   const [when, setWhen] = useState<WhenKind>(existingPost?.status === "scheduled" ? "later" : existingPost ? "draft" : "now");
   const [wallTime, setWallTime] = useState(existingPost?.scheduledAt ? toWallTime(existingPost.scheduledAt, timezone) : "");
   const [media, setMedia] = useState<Media[]>(existing?.media ?? []);
+  const [optionsByProvider, setOptionsByProvider] = useState<Partial<Record<ProviderId, JsonObject>>>(existingPost?.optionsByProvider ?? {});
   const [error, setError] = useState<FormError | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const providerOf = (account: AccountSummary) => providers.find((p) => p.id === account.providerId);
@@ -75,6 +79,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
   const overLimit = chosenProviders.filter((p) => countText(text, p.content.charCount) > p.content.maxChars);
   const mediaProblems = chosenProviders.flatMap((p) => findMediaProblems(p.name, p.content, media));
   const scheduledAt = fromWallTime(wallTime, timezone);
+  const optionFields = chosenProviders.flatMap((p) => listOptions(p.optionsSchema).map(([key]) => `optionsByProvider.${p.id}.${key}`));
 
   function toggle(id: string) {
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -84,7 +89,8 @@ function Composer({ existing }: { existing: PostDetail | null }) {
     setError(null);
     setIsBusy(true);
     try {
-      const body = { text, accountIds: selectedIds as AccountId[], mediaIds: media.map((m) => m.id), schedule };
+      const chosenOptions = Object.fromEntries(chosenProviders.map((p) => [p.id, optionsByProvider[p.id] ?? {}]));
+      const body = { text, accountIds: selectedIds as AccountId[], mediaIds: media.map((m) => m.id), optionsByProvider: chosenOptions, schedule };
       const detail = existingPost
         ? await callApi("PATCH /api/posts/:postId", { params: { postId: existingPost.id }, body })
         : await callApi("POST /api/posts", { body });
@@ -185,6 +191,17 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           {error?.field === "text" ? <FieldError message={error.message} /> : null}
         </Card>
         <MediaCard media={media} onChange={setMedia} problems={mediaProblems} serverError={error?.field === "mediaIds" ? error.message : null} />
+        {chosenProviders.map((provider) => (
+          <ProviderOptionsCard
+            key={provider.id}
+            provider={provider}
+            accountLabels={accounts.filter((a) => a.providerId === provider.id && selectedIds.includes(a.id)).map((a) => a.label)}
+            values={optionsByProvider[provider.id] ?? {}}
+            errorField={error?.field ?? null}
+            errorMessage={error?.message ?? null}
+            onChange={(values) => setOptionsByProvider((all) => ({ ...all, [provider.id]: values }))}
+          />
+        ))}
       </div>
       <aside className="flex flex-[1_1_280px] flex-col gap-3">
         <Card>
@@ -231,7 +248,7 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           </button>
         ) : null}
         {blocker && !isBusy ? <p className="text-muted m-0 text-sm">{blocker}</p> : null}
-        {error && !["text", "accountIds", "schedule", "mediaIds"].includes(error.field ?? "") ? (
+        {error && ![...FIELDS_SHOWN_INLINE, ...optionFields].includes(error.field ?? "") ? (
           <Notice tone="bad" role="alert">
             {error.message}
           </Notice>

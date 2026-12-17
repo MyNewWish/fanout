@@ -188,3 +188,8 @@ export async function continueContainerPost(ctx: StepContext, api: ContainerApi,
 export const META_REFRESH_AHEAD_MS = 30 * 86_400_000;
 /** Re-read a network's publishing limit at most this often. */
 export const ALLOWANCE_REREAD_MS = 3_600_000;
+/**
+ * Graph API version (Instagram, Facebook). Versions live about two years; v26.0 shipped 2026-07-29:
+ * https://developers.facebook.com/docs/graph-api/changelog/versions
+ */
+export const GRAPH_VERSION = "v26.0";

@@ -93,6 +93,8 @@ export interface ProviderSummary {
   isAppConfigured: boolean;
   accountCount: number;
   content: ContentLimits;
+  /** The Provider's options as JSON Schema, for generating the composer's fields. */
+  optionsSchema: JsonObject;
   /** Dashboard page that sets the Provider up and connects Accounts. */
   setupUrl: string;
 }
@@ -110,8 +112,6 @@ export interface ProviderDetail extends ProviderSummary {
   /** Where the network must redirect after sign-in; null for credential Providers. */
   callbackUrl: string | null;
   rateLimits: RateLimit[];
-  /** The Provider's options as JSON Schema, for generating the composer's fields. */
-  optionsSchema: JsonObject;
 }
 
 /** One Account in a list. */

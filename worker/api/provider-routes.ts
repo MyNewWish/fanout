@@ -28,6 +28,7 @@ function toProviderSummary(provider: AnyProvider, accountCount: number, isAppSav
     isAppConfigured: provider.appFields.length === 0 || isAppSaved,
     accountCount,
     content: provider.content,
+    optionsSchema: toOptionsJsonSchema(provider),
     setupUrl: `/providers/${provider.id}`,
   };
 }
@@ -56,7 +57,6 @@ async function readProviderDetail(env: Env, provider: AnyProvider, origin: strin
     credentialFields: provider.connect.kind === "credentials" ? provider.connect.fields : [],
     callbackUrl: provider.connect.kind === "oauth" ? buildCallbackUrl(origin, provider) : null,
     rateLimits: provider.rateLimits,
-    optionsSchema: toOptionsJsonSchema(provider),
   };
 }
 

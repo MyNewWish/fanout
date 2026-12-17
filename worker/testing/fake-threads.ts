@@ -17,6 +17,7 @@ export function createFakeThreads(): FakeContainerApi {
     limitPath: "threads_publishing_limit",
     statusField: "status",
     permalinkBase: "https://www.threads.net/@ryeandco/post",
+    quotaTotal: 250,
   });
   Object.assign(fake.routes, {
     [`POST ${THREADS_HOST}/oauth/access_token`]: async (request: Request) => {

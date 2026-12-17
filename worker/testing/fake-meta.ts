@@ -16,6 +16,8 @@ export interface FakeContainerApiShape {
   limitPath: string;
   statusField: string;
   permalinkBase: string;
+  /** Posts a day the network allows. */
+  quotaTotal: number;
 }
 
 /** A container the fake holds. */
@@ -64,7 +66,7 @@ export function createFakeContainerApi(shape: FakeContainerApiShape): FakeContai
       fake.quotaUsage++;
       return Response.json({ id });
     },
-    [`GET ${shape.api}/*/${shape.limitPath}`]: () => Response.json({ data: [{ quota_usage: fake.quotaUsage, config: { quota_total: 250, quota_duration: 86400 } }] }),
+    [`GET ${shape.api}/*/${shape.limitPath}`]: () => Response.json({ data: [{ quota_usage: fake.quotaUsage, config: { quota_total: shape.quotaTotal, quota_duration: 86400 } }] }),
     [`GET ${shape.api}/*`]: (request) => {
       const url = new URL(request.url);
       const id = url.pathname.split("/").at(-1) ?? "";
