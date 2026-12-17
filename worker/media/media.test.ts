@@ -134,6 +134,19 @@ describe("thumbnails", () => {
     expect((await thumbnail.arrayBuffer()).byteLength).toBe(3000);
   });
 
+  it("refuses an oversized thumbnail from its declared length, and one for a file already deleted", async () => {
+    const media = await uploadMedia("image/jpeg");
+    const tooLarge = await world.call<ApiError>("PUT", `/api/media/${media.id}/thumbnail`, createBytes(10), { "content-type": "image/webp", "content-length": String(50 * 1024 * 1024) });
+    const { body: post } = await world.call<PostDetail>("POST", "/api/posts", { text: "hi", accountIds: [ana.id], mediaIds: [media.id], schedule: { kind: "now" } });
+    await world.env.DELIVERY.runAlarms();
+
+    const late = await world.call<ApiError>("PUT", `/api/media/${media.id}/thumbnail`, createBytes(100), { "content-type": "image/webp" });
+
+    expect(tooLarge.status).toBe(400);
+    expect((await world.readPost(post.post.id)).media[0]?.deletedAt).not.toBeNull();
+    expect(late.body.error.code).toBe("media_deleted");
+  });
+
   it("refuses a thumbnail that isn't a small WebP", async () => {
     const media = await uploadMedia("image/jpeg");
 
@@ -196,6 +209,30 @@ describe("posting media to Bluesky", () => {
     expect(mixed.body.error).toMatchObject({ code: "validation", field: "mediaIds" });
     expect(tooLong.body.error).toMatchObject({ code: "validation", field: "mediaIds", message: expect.stringContaining("3 minutes") });
     expect(unknown.body.error).toMatchObject({ code: "validation", field: "mediaIds" });
+  });
+
+  it("lists pages of posts carrying more files than one D1 query may bind", async () => {
+    for (let postNumber = 0; postNumber < 6; postNumber++) {
+      const files = await Promise.all(Array.from({ length: 20 }, () => uploadMedia("image/jpeg", 16)));
+      await world.call("POST", "/api/posts", { text: `draft ${postNumber}`, accountIds: [ana.id], mediaIds: files.map((m) => m.id), schedule: { kind: "draft" } });
+    }
+
+    const { status, body } = await world.call<Page<PostSummary>>("GET", "/api/posts");
+
+    expect(status).toBe(200);
+    expect(body.items).toHaveLength(6);
+  });
+
+  it("fails the Delivery rather than post without a file that went missing", async () => {
+    const photo = await uploadMedia("image/jpeg");
+    const { body: created } = await world.call<PostDetail>("POST", "/api/posts", { text: "With a loaf", accountIds: [ana.id], mediaIds: [photo.id], schedule: { kind: "now" } });
+    // As if the stray-upload sweep removed it between the check and the save.
+    await world.env.DB.prepare("DELETE FROM media WHERE id = ?").bind(photo.id).run();
+
+    await world.env.DELIVERY.runAlarms();
+
+    expect((await world.readPost(created.post.id)).post.status).toBe("failed");
+    expect(world.bluesky.posts).toEqual([]);
   });
 
   it("won't attach one upload to two posts", async () => {

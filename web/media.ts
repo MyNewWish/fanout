@@ -5,22 +5,14 @@
  * Media in the browser: reading a file's size and length, making its small WebP thumbnail (a shrunk
  * image, or a video's first frame), and uploading both. The Worker never makes thumbnails.
  */
-import type { Media, MediaId } from "../shared/domain";
+import { MAX_THUMBNAIL_BYTES, type Media, type MediaId } from "../shared/domain";
 import { callApi } from "./api";
 
 /** The thumbnail's longest side. */
 const THUMBNAIL_SIDE_PX = 320;
-/** The Worker refuses thumbnails larger than this. */
-const MAX_THUMBNAIL_BYTES = 64 * 1024;
 /** How long to wait for a file to load before giving up on its facts or thumbnail. */
 const LOAD_TIMEOUT_MS = 15_000;
 
-/** What the browser can read about a file. */
-interface MediaFacts {
-  width: number | null;
-  height: number | null;
-  durationMs: number | null;
-}
 
 function waitFor(target: EventTarget, okEvent: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -65,7 +57,7 @@ async function encodeThumbnail(frame: { source: CanvasImageSource; width: number
 }
 
 /** Reads a file's facts and makes its thumbnail; either may be missing if the browser can't decode it. */
-async function inspectFile(file: File): Promise<{ facts: MediaFacts; thumbnail: Blob | null }> {
+async function inspectFile(file: File): Promise<{ facts: Pick<Media, "width" | "height" | "durationMs">; thumbnail: Blob | null }> {
   const url = URL.createObjectURL(file);
   try {
     const frame = await loadFrame(url, file.type.startsWith("video/"));

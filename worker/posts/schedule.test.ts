@@ -115,6 +115,18 @@ describe("editing before publishing", () => {
     expect(world.bluesky.posts.map((p) => [p.repo, p.text])).toEqual([["did:plc:studio", "Sunday bake"]]);
   });
 
+  it("keeps a scheduled post scheduled when saving an edit fails", async () => {
+    const runAt = START_AT + HOUR_MS;
+    const created = await createPost({ schedule: { kind: "at", at: runAt } });
+    world.env.DB.failNext = /^DELETE FROM deliveries/;
+
+    const failed = await world.call("PATCH", `/api/posts/${created.post.id}`, { text: "Sunday bake" });
+    await advanceTo(runAt + MINUTE_MS);
+
+    expect(failed.status).toBe(500);
+    expect(world.bluesky.posts.map((p) => p.text)).toEqual([created.post.text]);
+  });
+
   it("refuses to edit a post once publishing has started", async () => {
     const created = await createPost({ schedule: { kind: "now" } });
     await advanceTo(Date.now());

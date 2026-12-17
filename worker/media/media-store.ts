@@ -2,14 +2,11 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** Media in D1 and R2: storing uploads and thumbnails, describing them, and opening them for Steps. */
-import { MAX_UPLOAD_BYTES, MEDIA_TYPES, type Media, type MediaId, type MediaKind, type MediaType, type PostId } from "../../shared/domain";
+import { MAX_THUMBNAIL_BYTES, MAX_UPLOAD_BYTES, MEDIA_TYPES, type Media, type MediaId, type MediaKind, type MediaType, type PostId } from "../../shared/domain";
 import type { Env } from "../env";
 import { createId } from "../ids";
 import type { MediaHandle } from "../provider";
 import { createMediaLink } from "./media-links";
-
-/** The largest thumbnail the browser may send. */
-export const MAX_THUMBNAIL_BYTES = 64 * 1024;
 
 /** A media row as stored. */
 export interface MediaRow {
@@ -28,16 +25,25 @@ export interface MediaRow {
 }
 
 /** An upload the Worker refused, with the reason in plain words. */
-export class MediaRejectedError extends Error {}
+export class MediaRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly code: "validation" | "media_deleted" = "validation",
+  ) {
+    super(message);
+  }
+}
+
+/** Checks a thumbnail's type and declared size before its body is read. Throws MediaRejectedError. */
+export function checkThumbnail(type: string, sizeBytes: number): void {
+  if (type !== "image/webp") throw new MediaRejectedError("Thumbnails must be WebP images.");
+  if (!(sizeBytes > 0) || sizeBytes > MAX_THUMBNAIL_BYTES) throw new MediaRejectedError("Thumbnails must be at most 64 KB.");
+}
 
 /** What the browser tells us about a file, besides its bytes. */
-export interface UploadInput {
+export interface UploadInput extends Pick<Media, "filename" | "sizeBytes" | "durationMs" | "width" | "height"> {
+  /** Not yet checked against MEDIA_TYPES. */
   type: string;
-  sizeBytes: number;
-  filename: string;
-  durationMs: number | null;
-  width: number | null;
-  height: number | null;
 }
 
 function readKind(type: MediaType): MediaKind {
@@ -92,10 +98,10 @@ export async function storeUpload(env: Env, body: ReadableStream, input: UploadI
 
 /** Stores the browser-made WebP thumbnail. Throws MediaRejectedError. */
 export async function storeThumbnail(env: Env, mediaId: MediaId, type: string, bytes: ArrayBuffer): Promise<MediaRow | null> {
-  if (type !== "image/webp") throw new MediaRejectedError("Thumbnails must be WebP images.");
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_THUMBNAIL_BYTES) throw new MediaRejectedError("Thumbnails must be at most 64 KB.");
+  checkThumbnail(type, bytes.byteLength);
   const row = await findMediaRow(env.DB, mediaId);
   if (!row) return null;
+  if (row.deleted_at !== null) throw new MediaRejectedError("This file was already deleted, so its thumbnail can't be made.", "media_deleted");
   const key = `thumbnails/${mediaId}.webp`;
   await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
   await env.DB.prepare("UPDATE media SET thumbnail_key = ? WHERE id = ?").bind(key, mediaId).run();
@@ -126,7 +132,8 @@ export async function findMediaRow(db: D1Database, id: MediaId): Promise<MediaRo
 /** Media rows in the order of `ids`; missing ones are left out. */
 export async function listMediaRows(db: D1Database, ids: readonly string[]): Promise<MediaRow[]> {
   if (ids.length === 0) return [];
-  const { results } = await db.prepare(`SELECT * FROM media WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).all<MediaRow>();
+  // One JSON parameter, however many ids: D1 binds at most 100.
+  const { results } = await db.prepare("SELECT * FROM media WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<MediaRow>();
   return ids.map((id) => results.find((r) => r.id === id)).filter((r): r is MediaRow => r !== undefined);
 }
 

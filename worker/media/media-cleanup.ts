@@ -6,7 +6,7 @@
  * published, or 30 days after the last attempt when some failed; uploads never attached after 24 hours.
  * Thumbnails stay for the life of the Post; Deliveries keep the networks' links as the record.
  */
-import type { PostId } from "../../shared/domain";
+import type { PostId, PostStatus } from "../../shared/domain";
 import type { Env } from "../env";
 import { addPostEvent } from "../posts/post-store";
 import type { MediaRow } from "./media-store";
@@ -37,7 +37,7 @@ async function deletePostFiles(env: Env, postId: PostId, now: number): Promise<v
 /** After a Delivery publishes: deletes the Post's files if every Delivery has now published. Never throws. */
 export async function deleteMediaIfPublished(env: Env, postId: PostId, now: number): Promise<void> {
   try {
-    const post = await env.DB.prepare("SELECT status FROM posts WHERE id = ? AND media_ids <> '[]' AND media_deleted_at IS NULL").bind(postId).first<{ status: string }>();
+    const post = await env.DB.prepare("SELECT status FROM posts WHERE id = ? AND media_ids <> '[]' AND media_deleted_at IS NULL").bind(postId).first<{ status: PostStatus }>();
     if (post?.status === "published") await deletePostFiles(env, postId, now);
   } catch (error) {
     // The cron's sweep tries again.

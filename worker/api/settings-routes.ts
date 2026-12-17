@@ -26,7 +26,8 @@ settingsRoutes.get("/", async (c) => c.json(await readSettings(c.env)));
 
 settingsRoutes.patch("/", async (c) => {
   const body = await readJsonObject(c.req.raw);
-  if (body?.timezone !== undefined) {
+  if (!body) return createErrorResponse("validation", "Send the settings as a JSON object.");
+  if (body.timezone !== undefined) {
     if (typeof body.timezone !== "string" || !isTimeZone(body.timezone)) {
       return createErrorResponse("validation", "Pick a time zone from the list, such as Europe/Lisbon.", "timezone");
     }

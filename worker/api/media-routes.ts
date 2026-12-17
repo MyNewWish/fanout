@@ -8,7 +8,7 @@ import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { isMediaLinkValid } from "../media/media-links";
-import { findMediaRow, MediaRejectedError, serveMediaObject, storeThumbnail, storeUpload, toMedia } from "../media/media-store";
+import { checkThumbnail, findMediaRow, MediaRejectedError, serveMediaObject, storeThumbnail, storeUpload, toMedia } from "../media/media-store";
 
 /** A whole number from a header, or null. */
 function readNumberHeader(request: Request, name: string): number | null {
@@ -49,11 +49,14 @@ mediaApiRoutes.post("/", async (c) => {
 mediaApiRoutes.put("/:mediaId/thumbnail", async (c) => {
   const request = c.req.raw;
   try {
+    // Refuse a large body before reading it; storeThumbnail checks the actual bytes again.
+    const declaredBytes = request.headers.get("content-length");
+    if (declaredBytes !== null) checkThumbnail(request.headers.get("content-type") ?? "", Number(declaredBytes));
     const row = await storeThumbnail(c.env, c.req.param("mediaId") as MediaId, request.headers.get("content-type") ?? "", await request.arrayBuffer());
     if (!row) return createErrorResponse("not_found", "No such media.");
     return c.json(await toMedia(c.env, row, new URL(request.url).origin));
   } catch (error) {
-    if (error instanceof MediaRejectedError) return createErrorResponse("validation", error.message);
+    if (error instanceof MediaRejectedError) return createErrorResponse(error.code, error.message);
     throw error;
   }
 });

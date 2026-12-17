@@ -5,8 +5,6 @@
 import type { Media } from "./domain";
 import type { ContentLimits, MediaRule } from "./provider-data";
 
-/** What the checks need to know about a file. */
-export type MediaFactsForCheck = Pick<Media, "type" | "kind" | "sizeBytes" | "durationMs">;
 
 function describeMegabytes(bytes: number): string {
   return `${Math.round(bytes / 100_000) / 10} MB`;
@@ -17,7 +15,7 @@ function describeMinutes(ms: number): string {
   return minutes >= 1 && Number.isInteger(minutes) ? `${minutes} minute${minutes === 1 ? "" : "s"}` : `${Math.round(ms / 1000)} seconds`;
 }
 
-function checkKind(providerName: string, rule: MediaRule, files: MediaFactsForCheck[], noun: "image" | "video"): string[] {
+function checkKind(providerName: string, rule: MediaRule, files: Pick<Media, "type" | "kind" | "sizeBytes" | "durationMs">[], noun: "image" | "video"): string[] {
   if (files.length === 0) return [];
   if (rule.maxCount === 0) return [`${providerName} doesn't take ${noun}s.`];
   const problems: string[] = [];
@@ -35,7 +33,7 @@ function checkKind(providerName: string, rule: MediaRule, files: MediaFactsForCh
 }
 
 /** Problems with this media for this Provider, in plain words; empty when it fits. */
-export function findMediaProblems(providerName: string, limits: ContentLimits, media: MediaFactsForCheck[]): string[] {
+export function findMediaProblems(providerName: string, limits: ContentLimits, media: Pick<Media, "type" | "kind" | "sizeBytes" | "durationMs">[]): string[] {
   const images = media.filter((m) => m.kind === "image");
   const videos = media.filter((m) => m.kind === "video");
   const problems: string[] = [];

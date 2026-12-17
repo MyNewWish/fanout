@@ -89,7 +89,9 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
   if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
   if (!account) return fail("This account was disconnected.");
 
-  const mediaRows = await listMediaRows(env.DB, JSON.parse(post.media_ids) as string[]);
+  const mediaIds = JSON.parse(post.media_ids) as string[];
+  const mediaRows = await listMediaRows(env.DB, mediaIds);
+  if (mediaRows.length !== mediaIds.length) return fail("One of the post's files is missing from Fanout. Duplicate the post and attach the files again.");
   if (mediaRows.some((m) => m.deleted_at !== null)) return fail("The post's media was deleted, so it can't be posted again. Duplicate the post and attach the files again.");
   // Networks that fetch media themselves need a public address: the one recorded from signed-in visits.
   const media = await createMediaHandles(env, mediaRows, (await readSetting(env.DB, "instance_url")) ?? "");

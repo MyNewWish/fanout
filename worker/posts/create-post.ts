@@ -252,15 +252,22 @@ export async function updatePost(env: Env, postId: PostId, patch: Partial<PostIn
     .run();
   if (!locked.meta.changes) throw new PostRejectedError("conflict", "This post has started publishing, so it can't be changed.");
 
-  const oldDeliveryIds = await listDeliveryIds(db, postId);
   const { plan, statements, deliveryIdsToArm } = buildSaveStatements(env, postId, checked, now);
-  await db.batch([
-    db.prepare("DELETE FROM deliveries WHERE post_id = ?").bind(postId),
-    db
-      .prepare("UPDATE posts SET text = ?, text_by_provider = ?, options_by_provider = ?, media_ids = ?, status = ?, scheduled_at = ?, updated_at = ? WHERE id = ?")
-      .bind(checked.text, JSON.stringify(checked.textByProvider), JSON.stringify(checked.optionsByProvider), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, postId),
-    ...statements,
-  ]);
+  let oldDeliveryIds: DeliveryId[];
+  try {
+    oldDeliveryIds = await listDeliveryIds(db, postId);
+    await db.batch([
+      db.prepare("DELETE FROM deliveries WHERE post_id = ?").bind(postId),
+      db
+        .prepare("UPDATE posts SET text = ?, text_by_provider = ?, options_by_provider = ?, media_ids = ?, status = ?, scheduled_at = ?, updated_at = ? WHERE id = ?")
+        .bind(checked.text, JSON.stringify(checked.textByProvider), JSON.stringify(checked.optionsByProvider), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, postId),
+      ...statements,
+    ]);
+  } catch (error) {
+    // The save rolled back: unlock, so a scheduled Post still publishes as it was.
+    await db.prepare("UPDATE posts SET status = ? WHERE id = ? AND status = 'draft'").bind(post.status, postId).run();
+    throw error;
+  }
   await Promise.all(oldDeliveryIds.map((id) => cancelDelivery(env, id).catch((error: unknown) => console.error(`Couldn't cancel delivery ${id}:`, error))));
   await armAll(env, deliveryIdsToArm, plan.runAt);
   return (await readPostDetail(env, postId, origin))!;
