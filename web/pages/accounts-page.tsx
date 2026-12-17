@@ -65,7 +65,7 @@ export function AccountsPage() {
               </thead>
               <tbody>
                 {groupAccounts.map((account) => (
-                  <AccountRow key={account.id} account={account} />
+                  <AccountTableRow key={account.id} account={account} />
                 ))}
               </tbody>
             </table>
@@ -84,7 +84,7 @@ function describeBudget(account: AccountSummary): string {
   return `${tightest.remainingCount.toLocaleString()} of ${tightest.limit.toLocaleString()} ${tightest.action === "post" ? "posts" : tightest.action}`;
 }
 
-function AccountRow({ account }: { account: AccountSummary }) {
+function AccountTableRow({ account }: { account: AccountSummary }) {
   const { reloadBootstrap } = useBootstrap();
   const navigate = useNavigate();
   const [isRenaming, setIsRenaming] = useState(false);
@@ -107,7 +107,7 @@ function AccountRow({ account }: { account: AccountSummary }) {
   }
 
   async function disconnect() {
-    if (!window.confirm(`Disconnect ${account.label}? Scheduled posts to it will fail until you connect it again.`)) return;
+    if (!window.confirm(`Disconnect ${account.label}? Posts waiting to go to it will be stopped. Posts already published stay where they are.`)) return;
     try {
       await callApi("DELETE /api/accounts/:accountId", { params: { accountId: account.id } });
       reloadBootstrap();

@@ -34,10 +34,20 @@ const account: AccountRecord = {
 };
 
 const CREATE_RECORD = `POST ${PDS}/xrpc/com.atproto.repo.createRecord`;
+/** Record keys the fake server holds, so getRecord finds what createRecord made. */
+const createdRkeys = new Set<string>();
 const created = (request: Request) =>
-  request.json().then((body) => Response.json({ uri: `at://${DID}/app.bsky.feed.post/${(body as { rkey: string }).rkey}`, cid: "cid1" }));
+  request.json().then((body) => {
+    const { rkey } = body as { rkey: string };
+    createdRkeys.add(rkey);
+    return Response.json({ uri: `at://${DID}/app.bsky.feed.post/${rkey}`, cid: "cid1" });
+  });
+const findRecord = (request: Request) => {
+  const rkey = new URL(request.url).searchParams.get("rkey") ?? "";
+  return createdRkeys.has(rkey) ? Response.json({ uri: `at://${DID}/app.bsky.feed.post/${rkey}` }) : Response.json({ error: "RecordNotFound" }, { status: 400 });
+};
 
-const textRoutes: Routes = { [CREATE_RECORD]: created };
+const textRoutes: Routes = { [CREATE_RECORD]: created, [`GET ${PDS}/xrpc/com.atproto.repo.getRecord`]: findRecord };
 
 describeProviderContract({
   provider: blueskyProvider,
@@ -75,6 +85,7 @@ describeProviderContract({
   },
   createPostRoute: CREATE_RECORD,
   unauthorizedResponse: () => Response.json({ error: "AuthenticationRequired", message: "Invalid identifier or password" }, { status: 401 }),
+  rejectedResponse: () => Response.json({ error: "InvalidRequest", message: "Invalid app.bsky.feed.post record" }, { status: 400 }),
 });
 
 describe("Bluesky specifics", () => {
@@ -84,16 +95,24 @@ describe("Bluesky specifics", () => {
     return { network, saved, ctx: { app: {}, account: structuredClone(account), fetch: network.fetch, saveTokens: async (t: unknown) => void saved.push(t), now: Date.now } };
   }
 
+  /** Runs Steps the way the scheduler does, until the Provider stops waiting. */
+  async function publish(ctx: ReturnType<typeof context>["ctx"], text: string, maxStepCount = 10) {
+    let state = {};
+    for (let stepNumber = 1; stepNumber <= maxStepCount; stepNumber++) {
+      const result = await runStep(blueskyProvider, ctx, { text, media: [], options: {}, state, stepNumber });
+      if (result.kind !== "wait") return result;
+      state = result.state;
+    }
+    throw new Error("Still waiting");
+  }
+
   it("turns links, mentions and hashtags into facets with UTF-8 byte offsets", async () => {
-    const { network, ctx } = context({
-      ...textRoutes,
-      [`GET ${PDS}/xrpc/com.atproto.identity.resolveHandle`]: () => Response.json({ did: "did:plc:ben" }),
-    });
+    const { ctx } = context({ [`GET ${PDS}/xrpc/com.atproto.identity.resolveHandle`]: () => Response.json({ did: "did:plc:ben" }) });
 
-    await runStep(blueskyProvider, ctx, { text: "Café 🍞 with @ben.bsky.social https://rye.example #bread", media: [], options: {}, state: {}, stepNumber: 1 });
-    const record = JSON.parse(network.requests.find((r) => r.url.pathname.endsWith("createRecord"))!.body).record;
+    const first = await runStep(blueskyProvider, ctx, { text: "Café 🍞 with @ben.bsky.social https://rye.example #bread", media: [], options: {}, state: {}, stepNumber: 1 });
+    const record = first.kind === "wait" ? (first.state.post as { record: { facets: unknown } }).record : null;
 
-    expect(record.facets).toEqual([
+    expect(record?.facets).toEqual([
       { index: { byteStart: 16, byteEnd: 32 }, features: [{ $type: "app.bsky.richtext.facet#mention", did: "did:plc:ben" }] },
       { index: { byteStart: 33, byteEnd: 52 }, features: [{ $type: "app.bsky.richtext.facet#link", uri: "https://rye.example" }] },
       { index: { byteStart: 53, byteEnd: 59 }, features: [{ $type: "app.bsky.richtext.facet#tag", tag: "bread" }] },
@@ -108,33 +127,50 @@ describe("Bluesky specifics", () => {
   });
 
   it("checks whether an unconfirmed create landed before sending it again", async () => {
-    let creates = 0;
-    const { network, ctx } = context({
-      [CREATE_RECORD]: () => (++creates === 1 ? new Response("bad gateway", { status: 502 }) : Response.json({ error: "x" }, { status: 500 })),
-      [`GET ${PDS}/xrpc/com.atproto.repo.getRecord`]: (request) =>
-        Response.json({ uri: `at://${DID}/app.bsky.feed.post/${new URL(request.url).searchParams.get("rkey")}` }),
+    let createCount = 0;
+    const { ctx } = context({
+      ...textRoutes,
+      [CREATE_RECORD]: async (request) => {
+        createCount++;
+        await created(request);
+        return new Response("bad gateway", { status: 502 });
+      },
     });
 
-    const first = await runStep(blueskyProvider, ctx, { text: "hi", media: [], options: {}, state: {}, stepNumber: 1 });
-    expect(first.kind).toBe("wait");
-    const second = await runStep(blueskyProvider, ctx, { text: "hi", media: [], options: {}, state: first.kind === "wait" ? first.state : {}, stepNumber: 2 });
+    const result = await publish(ctx, "hi");
 
-    expect(second).toMatchObject({ kind: "done", url: expect.stringMatching(/^https:\/\/bsky\.app\/profile\/ana\.bsky\.social\/post\//) });
-    expect(creates).toBe(1);
-    expect(network.requests.filter((r) => r.url.pathname.endsWith("getRecord"))).toHaveLength(1);
+    expect(result).toMatchObject({ kind: "done", url: expect.stringMatching(/^https:\/\/bsky\.app\/profile\/ana\.bsky\.social\/post\//) });
+    expect(createCount).toBe(1);
   });
 
-  it("logs in again with the stored app password when the session has expired, and saves the new login", async () => {
-    let creates = 0;
-    const { saved, ctx } = context({
-      [CREATE_RECORD]: (request) => (++creates === 1 ? Response.json({ error: "ExpiredToken" }, { status: 400 }) : created(request)),
+  it("refreshes an expired session without logging in again, and saves the new login", async () => {
+    let createCount = 0;
+    const { network, saved, ctx } = context({
+      ...textRoutes,
+      [CREATE_RECORD]: (request) => (++createCount === 1 ? Response.json({ error: "ExpiredToken" }, { status: 400 }) : created(request)),
+      [`POST ${PDS}/xrpc/com.atproto.server.refreshSession`]: () => Response.json({ accessJwt: createJwt(3_600_000), refreshJwt: createJwt(86_400_000) }),
+    });
+
+    const result = await publish(ctx, "hi");
+
+    expect(result.kind).toBe("done");
+    expect(saved).toHaveLength(1);
+    expect(network.requests.some((r) => r.url.pathname.endsWith("createSession"))).toBe(false);
+  });
+
+  it("logs in again with the stored app password when the refresh token is dead too", async () => {
+    let createCount = 0;
+    const { network, ctx } = context({
+      ...textRoutes,
+      [CREATE_RECORD]: (request) => (++createCount === 1 ? Response.json({ error: "ExpiredToken" }, { status: 400 }) : created(request)),
+      [`POST ${PDS}/xrpc/com.atproto.server.refreshSession`]: () => Response.json({ error: "ExpiredToken" }, { status: 400 }),
       [`POST ${PDS}/xrpc/com.atproto.server.createSession`]: () =>
         Response.json({ accessJwt: createJwt(3_600_000), refreshJwt: createJwt(86_400_000), did: DID, handle: "ana.bsky.social" }),
     });
 
-    const result = await runStep(blueskyProvider, ctx, { text: "hi", media: [], options: {}, state: {}, stepNumber: 1 });
+    const result = await publish(ctx, "hi");
 
     expect(result.kind).toBe("done");
-    expect(saved).toHaveLength(1);
+    expect(network.requests.filter((r) => r.url.pathname.endsWith("createSession"))).toHaveLength(1);
   });
 });

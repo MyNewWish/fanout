@@ -7,10 +7,11 @@ import type { AccountId } from "../../shared/domain";
 import type { ComposerHints } from "../../shared/provider-data";
 import { deleteAccount, findAccount, listAccounts, readAccountRecord, renameAccount, toAccountSummary } from "../accounts/account-store";
 import type { AppEnv } from "../http/app-env";
-import { createErrorResponse } from "../http/errors";
+import { createErrorResponse, createProviderErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
 import { ProviderError } from "../provider";
 import { findProvider } from "../providers/registry";
+import { stopAccountDeliveries } from "../scheduler/run-delivery";
 
 /** Longest label, so the dashboard's chips stay readable. */
 const MAX_LABEL_LENGTH = 60;
@@ -39,7 +40,10 @@ accountRoutes.patch("/:accountId", async (c) => {
 });
 
 accountRoutes.delete("/:accountId", async (c) => {
-  if (!(await deleteAccount(c.env.DB, c.req.param("accountId") as AccountId))) return createErrorResponse("not_found", "No such account.");
+  const accountId = c.req.param("accountId") as AccountId;
+  if (!(await findAccount(c.env.DB, accountId))) return createErrorResponse("not_found", "No such account.");
+  await stopAccountDeliveries(c.env, accountId, "The account was disconnected.");
+  await deleteAccount(c.env.DB, accountId);
   return c.body(null, 204);
 });
 
@@ -54,6 +58,6 @@ accountRoutes.get("/:accountId/composer-hints", async (c) => {
     return c.json(await provider.loadComposerHints({ app: {}, account, fetch }));
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
-    return createErrorResponse(error.needsReconnect ? "needs_reconnect" : "internal", error.message);
+    return createProviderErrorResponse(error);
   }
 });

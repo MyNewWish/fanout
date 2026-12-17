@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import type { AccountSummary, ProviderSummary } from "../../shared/api";
 import { countText } from "../../shared/count-text";
-import { ApiRequestError, callApi } from "../api";
+import { callApi, readFormError, type FormError } from "../api";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { useBootstrap } from "../session";
@@ -17,7 +17,7 @@ export function ComposerPage() {
   const navigate = useNavigate();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [text, setText] = useState("");
-  const [error, setError] = useState<{ message: string; field: string | null } | null>(null);
+  const [error, setError] = useState<FormError | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const { accounts, providers } = bootstrap;
   const providerOf = (account: AccountSummary) => providers.find((p) => p.id === account.providerId);
@@ -36,7 +36,7 @@ export function ComposerPage() {
       const detail = await callApi("POST /api/posts", { body: { text, accountIds: selectedIds as AccountSummary["id"][], schedule: { kind: "now" } } });
       await navigate(`/posts/${detail.post.id}`);
     } catch (caught) {
-      setError(caught instanceof ApiRequestError ? { message: caught.message, field: caught.field } : { message: "Fanout couldn't be reached. Try again.", field: null });
+      setError(readFormError(caught));
     } finally {
       setIsBusy(false);
     }

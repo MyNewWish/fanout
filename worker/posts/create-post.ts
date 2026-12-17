@@ -10,8 +10,13 @@ import type { Env } from "../env";
 import { createId } from "../ids";
 import type { AnyProvider } from "../provider";
 import { findProvider } from "../providers/registry";
-import { armDelivery } from "../scheduler/delivery-object";
+import { armDelivery } from "../scheduler/delivery-alarm";
 import { addPostEvent, readPostDetail } from "./post-store";
+
+/** Where a Post was written. */
+export const POST_SOURCES = ["web", "mcp"] as const;
+/** Where a Post was written. */
+export type PostSource = (typeof POST_SOURCES)[number];
 
 /** The most Accounts one Post may go to. */
 const MAX_ACCOUNT_COUNT = 50;
@@ -91,7 +96,7 @@ async function checkPostInput(env: Env, input: PostInput): Promise<CheckedPost> 
 }
 
 /** Saves a Post to publish now and starts its Deliveries. Throws PostRejectedError. */
-export async function createPost(env: Env, input: PostInput, source: "web" | "mcp"): Promise<PostDetail> {
+export async function createPost(env: Env, input: PostInput, source: PostSource): Promise<PostDetail> {
   const checked = await checkPostInput(env, input);
   const now = Date.now();
   const postId = createId<PostId>("post");

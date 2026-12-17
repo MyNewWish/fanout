@@ -8,7 +8,7 @@ import type { FieldValues } from "../../shared/provider-data";
 import { countAccountsByProvider, saveConnectedAccounts, toAccountSummary } from "../accounts/account-store";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
-import { createErrorResponse } from "../http/errors";
+import { createErrorResponse, createProviderErrorResponse } from "../http/errors";
 import { readJsonObject, validateFieldValues } from "../http/field-values";
 import { ProviderError, toOptionsJsonSchema, type AnyProvider } from "../provider";
 import { findProvider, PROVIDERS } from "../providers/registry";
@@ -42,9 +42,9 @@ providerRoutes.get("/", async (c) => c.json(await listProviderSummaries(c.env)))
 providerRoutes.get("/:providerId", async (c) => {
   const provider = findProvider(c.req.param("providerId"));
   if (!provider) return createErrorResponse("not_found", "No such Provider.");
-  const counts = await countAccountsByProvider(c.env.DB);
+  const accountCount = (await countAccountsByProvider(c.env.DB)).get(provider.id) ?? 0;
   const detail: ProviderDetail = {
-    ...toProviderSummary(provider, counts.get(provider.id) ?? 0),
+    ...toProviderSummary(provider, accountCount),
     guide: provider.guide,
     appFields: provider.appFields,
     appValues: {},
@@ -72,7 +72,7 @@ providerRoutes.post("/:providerId/connect", async (c) => {
     connected = await provider.connect.verifyCredentials({ values, fetch });
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
-    return createErrorResponse(error.isRetryable ? "rate_limited" : "validation", error.message);
+    return createProviderErrorResponse(error);
   }
   const accounts = await saveConnectedAccounts(c.env, provider.id, connected, null);
   const now = Date.now();

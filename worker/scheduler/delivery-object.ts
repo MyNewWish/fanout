@@ -84,17 +84,3 @@ export class DeliveryObject extends DurableObject<Env> {
     };
   }
 }
-
-function getDeliveryObject(env: Env, deliveryId: DeliveryId): DurableObjectStub<DeliveryObject> {
-  return env.DELIVERY.get(env.DELIVERY.idFromName(deliveryId));
-}
-
-/** Sets a Delivery to run at `runAt`. */
-export async function armDelivery(env: Env, deliveryId: DeliveryId, runAt: number): Promise<void> {
-  await getDeliveryObject(env, deliveryId).arm(deliveryId, runAt);
-}
-
-/** Stops a Delivery's alarm. */
-export async function cancelDelivery(env: Env, deliveryId: DeliveryId): Promise<void> {
-  await getDeliveryObject(env, deliveryId).cancel();
-}

@@ -152,6 +152,22 @@ describe("publishing a text post now", () => {
   });
 });
 
+describe("disconnecting an account", () => {
+  it("stops its unfinished Deliveries and says why, leaving other accounts' Deliveries alone", async () => {
+    const ana = await connectBluesky("ana.bsky.social");
+    const studio = await connectBluesky("studio.bsky.social");
+    const created = await publishNow("Before you go", [ana, studio]);
+
+    expect((await call("DELETE", `/api/accounts/${studio.id}`)).status).toBe(204);
+    await env.DELIVERY.runAlarms();
+    const { post, deliveries } = await readPost(created.post.id);
+
+    expect(bluesky.posts.map((p) => p.repo)).toEqual(["did:plc:ana"]);
+    expect(deliveries.find((d) => d.accountId === studio.id)).toMatchObject({ status: "failed", error: { message: "The account was disconnected." } });
+    expect(post.status).toBe("partial");
+  });
+});
+
 describe("checking a post before it is accepted", () => {
   it("refuses text longer than a chosen Provider allows, naming the Provider", async () => {
     const ana = await connectBluesky("ana.bsky.social");

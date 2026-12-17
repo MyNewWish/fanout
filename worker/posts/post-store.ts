@@ -3,7 +3,7 @@
 
 /** Posts, Deliveries and their timeline in D1. */
 import type { Page, PostDetail, PostSummary } from "../../shared/api";
-import type { AccountId, Delivery, DeliveryError, DeliveryId, JsonObject, Post, PostEvent, PostEventType, PostId, PostStatus, ProviderId } from "../../shared/domain";
+import type { AccountId, Delivery, DeliveryError, DeliveryId, Post, PostEvent, PostEventType, PostId, PostStatus, ProviderId } from "../../shared/domain";
 
 /** The longest page of posts. */
 export const MAX_PAGE_SIZE = 100;
@@ -119,7 +119,7 @@ export async function readPostDetail(db: D1Database, id: PostId): Promise<PostDe
 }
 
 /** Which posts to list. */
-export interface PostListQuery {
+export interface PostListInput {
   status?: PostStatus;
   accountId?: AccountId;
   providerId?: ProviderId;
@@ -129,7 +129,7 @@ export interface PostListQuery {
 }
 
 /** Posts newest first, a page at a time. The cursor is opaque to callers. */
-export async function listPostSummaries(db: D1Database, query: PostListQuery): Promise<Page<PostSummary>> {
+export async function listPostSummaries(db: D1Database, query: PostListInput): Promise<Page<PostSummary>> {
   const limit = Math.min(Math.max(1, Math.floor(query.limit ?? DEFAULT_PAGE_SIZE)), MAX_PAGE_SIZE);
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -207,9 +207,4 @@ export async function deletePostRows(db: D1Database, postId: PostId): Promise<vo
     db.prepare("DELETE FROM deliveries WHERE post_id = ?").bind(postId),
     db.prepare("DELETE FROM posts WHERE id = ?").bind(postId),
   ]);
-}
-
-/** Parses JSON stored by this module. */
-export function parseJsonObject(text: string): JsonObject {
-  return JSON.parse(text) as JsonObject;
 }

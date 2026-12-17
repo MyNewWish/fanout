@@ -3,13 +3,14 @@
 
 /**
  * The setup wizard (design: ProviderSetup), built from the Provider's guide data: its guide steps, then
- * "Paste the app's keys" when it needs a developer app, then "Connect an account".
+ * "Add your Provider App" when it needs one, then "Connect an account".
  */
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import type { ProviderDetail } from "../../shared/api";
 import type { FieldValues, GuideStep } from "../../shared/provider-data";
-import { ApiRequestError, callApi, useApi } from "../api";
+import { callApi, readFormError, useApi, type FormError } from "../api";
+import { BackLinkPage } from "../components/back-link-page";
 import { FieldInput } from "../components/field-input";
 import { Markdown } from "../components/markdown";
 import { ProviderMark } from "../components/provider-mark";
@@ -41,12 +42,9 @@ export function ProviderSetupPage() {
 
 function Page({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex max-w-[1160px] flex-col gap-5 px-6 pt-7 pb-14">
-      <Link to="/providers" className="text-accent self-start text-sm font-semibold no-underline">
-        ← All providers
-      </Link>
+    <BackLinkPage to="/providers" label="All providers">
       {children}
-    </div>
+    </BackLinkPage>
   );
 }
 
@@ -55,7 +53,7 @@ function Wizard({ detail }: { detail: ProviderDetail }) {
   // Someone who has already set things up lands on the last step.
   const steps: WizardStep[] = [
     ...detail.guide.steps.map((step) => ({ title: step.title, render: () => <GuideStepBody step={step} detail={detail} /> })),
-    ...(hasApp ? [{ title: "Paste the app's keys", render: () => <AppKeysForm detail={detail} /> }] : []),
+    ...(hasApp ? [{ title: "Add your Provider App", render: () => <ProviderAppForm detail={detail} /> }] : []),
     { title: "Connect an account", render: () => <ConnectStep detail={detail} /> },
   ];
   const isReady = detail.isAppConfigured && detail.accountCount > 0;
@@ -137,15 +135,9 @@ function GuideStepBody({ step, detail }: { step: GuideStep; detail: ProviderDeta
   );
 }
 
-/** Explains a refused form: the message, and which field it was about. */
-function readFormError(error: unknown): { message: string; field: string | null } {
-  if (error instanceof ApiRequestError) return { message: error.message, field: error.field };
-  return { message: "Fanout couldn't be reached. Try again.", field: null };
-}
-
-function AppKeysForm({ detail }: { detail: ProviderDetail }) {
+function ProviderAppForm({ detail }: { detail: ProviderDetail }) {
   const [values, setValues] = useState<FieldValues>(detail.appValues);
-  const [error, setError] = useState<{ message: string; field: string | null } | null>(null);
+  const [error, setError] = useState<FormError | null>(null);
   const [isSaved, setIsSaved] = useState(false);
   const { reloadBootstrap } = useBootstrap();
 
@@ -163,7 +155,7 @@ function AppKeysForm({ detail }: { detail: ProviderDetail }) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void save(event)}>
-      <p className="m-0 text-[15px] leading-relaxed">Copy them from the app you just created. Secrets are stored encrypted and never shown again.</p>
+      <p className="m-0 text-[15px] leading-relaxed">Copy these from the developer app you just created. Secrets are stored encrypted and never shown again.</p>
       {detail.appFields.map((field) => (
         <FieldInput
           key={field.key}
@@ -180,7 +172,7 @@ function AppKeysForm({ detail }: { detail: ProviderDetail }) {
       ) : null}
       {isSaved ? <Notice tone="ok" role="status">Saved. Go on to connect an account.</Notice> : null}
       <button type="submit" className={`${buttonClass("primary")} self-start`}>
-        Save keys
+        Save Provider App
       </button>
     </form>
   );
@@ -190,8 +182,8 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
   const navigate = useNavigate();
   const { reloadBootstrap } = useBootstrap();
   const [values, setValues] = useState<FieldValues>({});
-  const [error, setError] = useState<{ message: string; field: string | null } | null>(null);
-  const [connected, setConnected] = useState<string[]>([]);
+  const [error, setError] = useState<FormError | null>(null);
+  const [connectedLabels, setConnectedLabels] = useState<string[]>([]);
   const [isBusy, setIsBusy] = useState(false);
 
   async function connect(event: FormEvent) {
@@ -204,7 +196,7 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
         window.location.assign(result.redirectUrl);
         return;
       }
-      setConnected(result.accounts.map((a) => a.label));
+      setConnectedLabels(result.accounts.map((a) => a.label));
       setValues({});
       reloadBootstrap();
     } catch (caught) {
@@ -216,7 +208,7 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
 
   const repeatLine = `Repeat for every ${detail.name} account you post to; each becomes its own account here.`;
   if (!detail.isAppConfigured) {
-    return <Notice tone="warn">Save the app's keys first, then come back to connect an account.</Notice>;
+    return <Notice tone="warn">Save your Provider App first, then come back to connect an account.</Notice>;
   }
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void connect(event)}>
@@ -238,9 +230,9 @@ function ConnectStep({ detail }: { detail: ProviderDetail }) {
           {error.message}
         </Notice>
       ) : null}
-      {connected.length > 0 ? (
+      {connectedLabels.length > 0 ? (
         <Notice tone="ok" role="status">
-          Connected {connected.join(", ")}. Connect another, or{" "}
+          Connected {connectedLabels.join(", ")}. Connect another, or{" "}
           <a href="/accounts" onClick={(event) => (event.preventDefault(), void navigate("/accounts"))}>
             give it a label
           </a>

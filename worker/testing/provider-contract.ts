@@ -6,7 +6,7 @@
  * `describeProviderContract` with recorded network answers; a new Provider must pass it.
  */
 import { describe, expect, it } from "vitest";
-import type { AccountRecord, JsonObject, Tokens } from "../../shared/domain";
+import type { AccountRecord, JsonObject } from "../../shared/domain";
 import type { FieldValues } from "../../shared/provider-data";
 import { toOptionsJsonSchema, type AnyProvider, type MediaHandle, type StepContext, type StepResult } from "../provider";
 import { runStep } from "../scheduler/run-step";
@@ -24,7 +24,7 @@ export interface ContractPost {
 }
 
 /** What the suite needs to know about one Provider. */
-export interface ProviderContractFixture {
+export interface ProviderContractInput {
   provider: AnyProvider;
   /** Saved Provider App values; {} when no app is needed. */
   app: FieldValues;
@@ -44,17 +44,19 @@ export interface ProviderContractFixture {
   createPostRoute: string;
   /** What the network answers when the login is dead, for createPostRoute. */
   unauthorizedResponse: () => Response;
+  /** What the network answers when it refuses the content itself, for createPostRoute. */
+  rejectedResponse: () => Response;
 }
 
 /** The most Steps one attempt may take in these tests. */
 const MAX_TEST_STEPS = 50;
 
-function buildContext(fixture: ProviderContractFixture, network: FakeNetwork, saved: Tokens[]): StepContext {
+function buildContext(fixture: ProviderContractInput, network: FakeNetwork): StepContext {
   return {
     app: fixture.app,
     account: structuredClone(fixture.account),
     fetch: network.fetch,
-    saveTokens: async (tokens) => void saved.push(tokens),
+    saveTokens: async () => {},
     now: () => Date.now(),
   };
 }
@@ -63,12 +65,20 @@ function buildContext(fixture: ProviderContractFixture, network: FakeNetwork, sa
  * Runs Steps as the scheduler does: a wait hands its state to the next Step; an error ends the attempt.
  * A retryable error starts a new attempt from the state the last wait saved (as a crash would leave it).
  */
-async function publishUntilDone(provider: AnyProvider, ctx: StepContext, post: ContractPost, maxAttempts = 1): Promise<StepResult[]> {
+async function publishUntilDone(
+  provider: AnyProvider,
+  ctx: StepContext,
+  post: ContractPost,
+  { maxAttempts = 1, shouldRepeatEachStep = false }: { maxAttempts?: number; shouldRepeatEachStep?: boolean } = {},
+): Promise<StepResult[]> {
   const results: StepResult[] = [];
   let state: JsonObject = {};
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     for (let stepNumber = 1; stepNumber <= MAX_TEST_STEPS; stepNumber++) {
-      const result = await runStep(provider, ctx, { text: post.text, media: post.media, options: post.options, state, stepNumber });
+      const input = { text: post.text, media: post.media, options: post.options, state, stepNumber };
+      // A crash after the network answered but before the answer was saved: the same Step runs again.
+      if (shouldRepeatEachStep) await runStep(provider, ctx, input);
+      const result = await runStep(provider, ctx, input);
       results.push(result);
       if (result.kind === "wait") {
         state = result.state;
@@ -86,7 +96,7 @@ function countRequests(network: FakeNetwork, route: string): number {
 }
 
 /** The checks every Provider must pass. */
-export function describeProviderContract(fixture: ProviderContractFixture): void {
+export function describeProviderContract(fixture: ProviderContractInput): void {
   const { provider } = fixture;
 
   describe(`${provider.name} meets the Provider contract`, () => {
@@ -132,7 +142,7 @@ export function describeProviderContract(fixture: ProviderContractFixture): void
 
     it("publishes a text post, creating it exactly once", async () => {
       const network = createFakeNetwork(fixture.textPost.routes);
-      const results = await publishUntilDone(provider, buildContext(fixture, network, []), fixture.textPost);
+      const results = await publishUntilDone(provider, buildContext(fixture, network), fixture.textPost);
       const last = results.at(-1);
 
       expect(last?.kind).toBe("done");
@@ -144,7 +154,7 @@ export function describeProviderContract(fixture: ProviderContractFixture): void
       const imagePost = fixture.imagePost;
       it("publishes a post with images, creating it exactly once", async () => {
         const network = createFakeNetwork(imagePost.routes);
-        const results = await publishUntilDone(provider, buildContext(fixture, network, []), imagePost);
+        const results = await publishUntilDone(provider, buildContext(fixture, network), imagePost);
 
         expect(results.at(-1)?.kind).toBe("done");
         expect(countRequests(network, fixture.createPostRoute)).toBe(1);
@@ -164,7 +174,7 @@ export function describeProviderContract(fixture: ProviderContractFixture): void
           return new Response("upstream unavailable", { status: 503 });
         });
 
-        const results = await publishUntilDone(provider, buildContext(fixture, network, []), videoPost, 3);
+        const results = await publishUntilDone(provider, buildContext(fixture, network), videoPost, { maxAttempts: 3 });
 
         expect(hasFailed).toBe(true);
         expect(results.at(-1)?.kind).toBe("done");
@@ -172,10 +182,26 @@ export function describeProviderContract(fixture: ProviderContractFixture): void
       });
     }
 
+    it("is safe to repeat any Step after a crash: the post is still created exactly once", async () => {
+      const network = createFakeNetwork(fixture.textPost.routes);
+      const results = await publishUntilDone(provider, buildContext(fixture, network), fixture.textPost, { shouldRepeatEachStep: true });
+
+      expect(results.at(-1)?.kind).toBe("done");
+      expect(countRequests(network, fixture.createPostRoute)).toBe(1);
+    });
+
+    it("reports refused content as final: no retry, no reconnect", async () => {
+      const network = createFakeNetwork(fixture.textPost.routes);
+      network.on(fixture.createPostRoute, fixture.rejectedResponse);
+      const results = await publishUntilDone(provider, buildContext(fixture, network), fixture.textPost);
+
+      expect(results.at(-1)).toMatchObject({ kind: "error", isRetryable: false, needsReconnect: false });
+    });
+
     it("reports a rate limit as retryable, keeping the network's Retry-After", async () => {
       const network = createFakeNetwork(fixture.textPost.routes);
       network.on(fixture.createPostRoute, () => new Response(JSON.stringify({ error: "RateLimitExceeded" }), { status: 429, headers: { "retry-after": "120" } }));
-      const results = await publishUntilDone(provider, buildContext(fixture, network, []), fixture.textPost);
+      const results = await publishUntilDone(provider, buildContext(fixture, network), fixture.textPost);
       const last = results.at(-1);
 
       expect(last?.kind).toBe("error");
@@ -188,7 +214,7 @@ export function describeProviderContract(fixture: ProviderContractFixture): void
     it("reports a dead login as needing a reconnect", async () => {
       const network = createFakeNetwork(fixture.textPost.routes);
       network.on(fixture.createPostRoute, fixture.unauthorizedResponse);
-      const results = await publishUntilDone(provider, buildContext(fixture, network, []), fixture.textPost);
+      const results = await publishUntilDone(provider, buildContext(fixture, network), fixture.textPost);
       const last = results.at(-1);
 
       expect(last?.kind).toBe("error");

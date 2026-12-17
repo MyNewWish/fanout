@@ -53,15 +53,19 @@ export async function listAccounts(db: D1Database): Promise<Account[]> {
   return results.map(toAccount);
 }
 
+function findAccountRow(db: D1Database, id: AccountId): Promise<AccountRow | null> {
+  return db.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first<AccountRow>();
+}
+
 /** One Account, or null. */
 export async function findAccount(db: D1Database, id: AccountId): Promise<Account | null> {
-  const row = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first<AccountRow>();
+  const row = await findAccountRow(db, id);
   return row ? toAccount(row) : null;
 }
 
 /** One Account with its decrypted login, for the scheduler and Providers only. */
 export async function readAccountRecord(env: Env, id: AccountId): Promise<AccountRecord | null> {
-  const row = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first<AccountRow>();
+  const row = await findAccountRow(env.DB, id);
   if (!row) return null;
   return { ...toAccount(row), tokens: await decryptJson<Tokens>(env.ENCRYPTION_KEY, row.tokens_encrypted), meta: JSON.parse(row.meta) as JsonObject };
 }
@@ -118,6 +122,11 @@ export async function saveAccountTokens(env: Env, id: AccountId, tokens: Tokens)
 export async function renameAccount(db: D1Database, id: AccountId, label: string): Promise<Account | null> {
   const row = await db.prepare("UPDATE accounts SET label = ? WHERE id = ? RETURNING *").bind(label, id).first<AccountRow>();
   return row ? toAccount(row) : null;
+}
+
+/** Marks an Account as needing a reconnect, as one statement of a batch. */
+export function markAccountNeedsReconnect(db: D1Database, id: AccountId): D1PreparedStatement {
+  return db.prepare("UPDATE accounts SET status = 'needs_reconnect' WHERE id = ?").bind(id);
 }
 
 /** Removes an Account; false when it didn't exist. */

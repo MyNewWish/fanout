@@ -10,20 +10,21 @@ import { z } from "zod";
 import type { AccountRecord, JsonObject, Tokens } from "../../../shared/domain";
 import { defineProvider, ProviderError, type Fetch, type MediaHandle, type StepContext, type StepResult } from "../../provider";
 import { fetchJson, readRetryAfterMs, readString, type JsonAnswer } from "../http";
-import { buildFacets, countGraphemes, countUtf8Bytes } from "./rich-text";
+import { countText } from "../../../shared/count-text";
+import { buildFacets } from "./rich-text";
 
 const DEFAULT_SERVICE_URL = "https://bsky.social";
 const VIDEO_SERVICE_URL = "https://video.bsky.app";
 const POST_COLLECTION = "app.bsky.feed.post";
-/** app.bsky.feed.post text: 300 graphemes and 3,000 UTF-8 bytes. */
+/** app.bsky.feed.post text: 300 graphemes and 3,000 UTF-8 bytes. https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/post.json */
 const MAX_GRAPHEMES = 300;
 const MAX_TEXT_BYTES = 3000;
-/** app.bsky.embed.images#image maxSize. */
+/** app.bsky.embed.images: at most 4 images of 1,000,000 bytes each in the lexicon; the PDS accepts 2 MB. https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/embed/images.json */
 const MAX_IMAGE_BYTES = 2_000_000;
 /** Renew the session when it has less than this left. */
 const SESSION_RENEW_AHEAD_MS = 2 * 60_000;
-/** The video service keeps this token while it processes, so it must outlive processing (docs: 30 minutes). */
-const SERVICE_AUTH_TTL_S = 30 * 60;
+/** The video service keeps this token while it processes, so it must outlive processing. https://docs.bsky.app/docs/tutorials/video */
+const SERVICE_AUTH_TTL_SECONDS = 30 * 60;
 const VIDEO_POLL_MS = 3000;
 const MAX_VIDEO_POLL_COUNT = 100;
 /** createRecord attempts whose outcome couldn't be confirmed, before giving up. */
@@ -66,16 +67,18 @@ function normalizeServiceUrl(value: string | null | undefined): string {
   return url;
 }
 
-const bearer = (jwt: string) => ({ authorization: `Bearer ${jwt}` });
+function createBearerHeader(jwt: string): { authorization: string } {
+  return { authorization: `Bearer ${jwt}` };
+}
 
-interface BlueskySession {
+interface LoginAnswer {
   accessJwt: string;
   refreshJwt: string;
   did: string;
   handle: string;
 }
 
-async function createSession(fetch: Fetch, serviceUrl: string, identifier: string, password: string): Promise<BlueskySession> {
+async function createSession(fetch: Fetch, serviceUrl: string, identifier: string, password: string): Promise<LoginAnswer> {
   const answer = await fetchJson(fetch, `${serviceUrl}/xrpc/com.atproto.server.createSession`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -92,10 +95,10 @@ async function createSession(fetch: Fetch, serviceUrl: string, identifier: strin
     }
     throw toProviderError(answer, "Bluesky login failed");
   }
-  return answer.data as unknown as BlueskySession;
+  return answer.data as unknown as LoginAnswer;
 }
 
-function toTokens(session: Pick<BlueskySession, "accessJwt" | "refreshJwt">, secret: string | null): Tokens {
+function toTokens(session: Pick<LoginAnswer, "accessJwt" | "refreshJwt">, secret: string | null): Tokens {
   // expiresAt stays null: publish renews the short-lived session itself, so the cron never needs to.
   return { accessToken: session.accessJwt, refreshToken: session.refreshJwt, expiresAt: null, refreshExpiresAt: null, secret };
 }
@@ -105,31 +108,34 @@ const readIdentifier = (account: AccountRecord) =>
   (typeof account.meta.identifier === "string" ? account.meta.identifier : null) ?? account.username ?? account.platformUserId;
 
 /** New tokens: refreshSession first, then a fresh login with the stored app password. */
-async function renewTokens(fetch: Fetch, account: AccountRecord, shouldTryRefresh: boolean): Promise<Tokens> {
+async function renewTokens(fetch: Fetch, account: AccountRecord): Promise<Tokens> {
   const serviceUrl = readServiceUrl(account);
   const { tokens } = account;
-  if (shouldTryRefresh && tokens.refreshToken) {
-    const answer = await fetchJson(fetch, `${serviceUrl}/xrpc/com.atproto.server.refreshSession`, { method: "POST", headers: bearer(tokens.refreshToken) });
+  if (tokens.refreshToken) {
+    const answer = await fetchJson(fetch, `${serviceUrl}/xrpc/com.atproto.server.refreshSession`, { method: "POST", headers: createBearerHeader(tokens.refreshToken) });
     if (answer.response.ok && typeof answer.data.accessJwt === "string") {
-      return toTokens(answer.data as unknown as BlueskySession, tokens.secret);
+      return toTokens(answer.data as unknown as LoginAnswer, tokens.secret);
     }
   }
   if (!tokens.secret) throw new ProviderError("The Bluesky session expired and no app password is stored. Reconnect the account.", { needsReconnect: true });
   return toTokens(await createSession(fetch, serviceUrl, readIdentifier(account), tokens.secret), tokens.secret);
 }
 
-interface Session {
+interface ActiveSession {
   jwt: string;
   did: string;
   serviceUrl: string;
 }
 
-/** A usable session, renewing (and saving) it when it is about to expire or `shouldForce`. */
-async function ensureSession(ctx: StepContext, shouldForce: boolean): Promise<Session> {
+/**
+ * A usable session, renewing (and saving) it when it is about to expire or `shouldForce`. Renewal
+ * refreshes first and logs in again only when that fails: logins have a small daily allowance.
+ */
+async function ensureSession(ctx: StepContext, shouldForce: boolean): Promise<ActiveSession> {
   let tokens = ctx.account.tokens;
   const expiresAt = readJwtExpiry(tokens.accessToken);
   if (shouldForce || !expiresAt || expiresAt - ctx.now() < SESSION_RENEW_AHEAD_MS) {
-    tokens = await renewTokens(ctx.fetch, ctx.account, !shouldForce);
+    tokens = await renewTokens(ctx.fetch, ctx.account);
     ctx.account.tokens = tokens;
     await ctx.saveTokens(tokens);
   }
@@ -138,7 +144,7 @@ async function ensureSession(ctx: StepContext, shouldForce: boolean): Promise<Se
 
 // ---------- media ----------
 
-async function uploadImage(ctx: StepContext, session: Session, media: MediaHandle, position: number): Promise<unknown> {
+async function uploadImage(ctx: StepContext, session: ActiveSession, media: MediaHandle, position: number): Promise<unknown> {
   if (media.sizeBytes > MAX_IMAGE_BYTES) {
     throw new ProviderError(
       `Image ${position} is ${(media.sizeBytes / 1000).toFixed(0)} KB; Bluesky accepts at most 2 MB per image. Resize or compress it and try again.`,
@@ -146,7 +152,7 @@ async function uploadImage(ctx: StepContext, session: Session, media: MediaHandl
   }
   const answer = await fetchJson(ctx.fetch, `${session.serviceUrl}/xrpc/com.atproto.repo.uploadBlob`, {
     method: "POST",
-    headers: { ...bearer(session.jwt), "content-type": media.type, "content-length": String(media.sizeBytes) },
+    headers: { ...createBearerHeader(session.jwt), "content-type": media.type, "content-length": String(media.sizeBytes) },
     body: await media.open(),
     duplex: "half",
   } as RequestInit);
@@ -155,8 +161,8 @@ async function uploadImage(ctx: StepContext, session: Session, media: MediaHandl
   return answer.data.blob;
 }
 
-/** The account's own PDS, which the video service needs as the audience of its token. */
-async function resolvePds(fetch: Fetch, did: string): Promise<{ did: string } | null> {
+/** The DID of the account's own PDS, which the video service needs as the audience of its token. */
+async function findPdsServiceDid(fetch: Fetch, did: string): Promise<{ did: string } | null> {
   const documentUrl = /^did:plc:[a-z2-7]+$/.test(did)
     ? `https://plc.directory/${did}`
     : did.startsWith("did:web:")
@@ -171,7 +177,7 @@ async function resolvePds(fetch: Fetch, did: string): Promise<{ did: string } | 
   return { did: `did:web:${new URL(pds.serviceEndpoint).hostname}` };
 }
 
-const VIDEO_ERRORS: Record<string, string> = {
+const VIDEO_ERROR_MESSAGE_BY_CODE: Record<string, string> = {
   unconfirmed_email: "Bluesky requires a confirmed email to upload videos. Verify it at bsky.app/settings.",
   video_too_large: "The video is larger than Bluesky allows. Use a smaller video.",
   invalid_format: "Bluesky doesn't support this video format. Use MP4 or MOV.",
@@ -179,11 +185,11 @@ const VIDEO_ERRORS: Record<string, string> = {
 };
 
 /** Starts the video upload (one streamed request); returns the job to poll, or the blob if already processed. */
-async function startVideo(ctx: StepContext, session: Session, media: MediaHandle): Promise<{ jobId: string | null; blob: unknown }> {
-  const pds = await resolvePds(ctx.fetch, session.did);
+async function startVideo(ctx: StepContext, session: ActiveSession, media: MediaHandle): Promise<{ jobId: string | null; blob: unknown }> {
+  const pds = await findPdsServiceDid(ctx.fetch, session.did);
   if (!pds) throw new ProviderError("Couldn't find your Bluesky account's server for the video upload.", { isRetryable: true });
-  const query = new URLSearchParams({ aud: pds.did, lxm: "com.atproto.repo.uploadBlob", exp: String(Math.floor(ctx.now() / 1000) + SERVICE_AUTH_TTL_S) });
-  const auth = await fetchJson(ctx.fetch, `${session.serviceUrl}/xrpc/com.atproto.server.getServiceAuth?${query}`, { headers: bearer(session.jwt) });
+  const query = new URLSearchParams({ aud: pds.did, lxm: "com.atproto.repo.uploadBlob", exp: String(Math.floor(ctx.now() / 1000) + SERVICE_AUTH_TTL_SECONDS) });
+  const auth = await fetchJson(ctx.fetch, `${session.serviceUrl}/xrpc/com.atproto.server.getServiceAuth?${query}`, { headers: createBearerHeader(session.jwt) });
   const serviceToken = readString(auth.data, "token");
   if (!auth.response.ok || !serviceToken) throw toProviderError(auth, "Bluesky video sign-in failed");
 
@@ -192,7 +198,7 @@ async function startVideo(ctx: StepContext, session: Session, media: MediaHandle
     `${VIDEO_SERVICE_URL}/xrpc/app.bsky.video.uploadVideo?did=${encodeURIComponent(session.did)}&name=${encodeURIComponent(media.filename || "video.mp4")}`,
     {
       method: "POST",
-      headers: { ...bearer(serviceToken), "content-type": media.type, "content-length": String(media.sizeBytes) },
+      headers: { ...createBearerHeader(serviceToken), "content-type": media.type, "content-length": String(media.sizeBytes) },
       body: await media.open(),
       duplex: "half",
     } as RequestInit,
@@ -201,7 +207,7 @@ async function startVideo(ctx: StepContext, session: Session, media: MediaHandle
   // A 409 already_exists still carries the job (and the blob once processed).
   if (!answer.response.ok && answer.data.error !== "already_exists" && !status.blob) {
     const code = readString(answer.data, "error") ?? "";
-    throw new ProviderError(VIDEO_ERRORS[code] ?? `Bluesky video upload failed: ${readString(answer.data, "message") ?? (code || answer.response.status)}`, {
+    throw new ProviderError(VIDEO_ERROR_MESSAGE_BY_CODE[code] ?? `Bluesky video upload failed: ${readString(answer.data, "message") ?? (code || answer.response.status)}`, {
       isRetryable: answer.response.status === 429 || answer.response.status >= 500,
       retryAfterMs: readRetryAfterMs(answer.response),
     });
@@ -222,7 +228,7 @@ async function pollVideo(fetch: Fetch, jobId: string): Promise<{ isDone: true; b
   if (job.blob) return { isDone: true, blob: job.blob };
   if (job.state === "JOB_STATE_FAILED" || job.error) {
     const code = readString(job, "error") ?? "";
-    throw new ProviderError(VIDEO_ERRORS[code] ?? `Bluesky video processing failed: ${readString(job, "message") ?? (code || "unknown error")}`);
+    throw new ProviderError(VIDEO_ERROR_MESSAGE_BY_CODE[code] ?? `Bluesky video processing failed: ${readString(job, "message") ?? (code || "unknown error")}`);
   }
   return { isDone: false };
 }
@@ -235,9 +241,9 @@ const TID_ALPHABET = "234567abcdefghijklmnopqrstuvwxyz";
  * A record key in atproto TID syntax. Choosing the key ourselves makes createRecord idempotent: a repo
  * holds one record per key, so a re-sent create can never make a second post.
  */
-function createTid(nowMs: number): string {
+function createTid(at: number): string {
   const [subMs = 0, clock = 0] = crypto.getRandomValues(new Uint16Array(2));
-  const micros = (BigInt(Math.floor(nowMs)) * 1000n + BigInt(subMs % 1000)) & ((1n << 53n) - 1n);
+  const micros = (BigInt(Math.floor(at)) * 1000n + BigInt(subMs % 1000)) & ((1n << 53n) - 1n);
   let value = (micros << 10n) | BigInt(clock & 0x3ff);
   let tid = "";
   for (let i = 0; i < 13; i++) {
@@ -255,12 +261,12 @@ interface PendingPost {
 }
 
 /** One createRecord: the post's URI, or null when the outcome is unknown (5xx, network error). */
-async function sendCreate(ctx: StepContext, session: Session, pending: PendingPost): Promise<string | null> {
+async function sendCreate(ctx: StepContext, session: ActiveSession, pending: PendingPost): Promise<string | null> {
   let answer: JsonAnswer;
   try {
     answer = await fetchJson(ctx.fetch, `${session.serviceUrl}/xrpc/com.atproto.repo.createRecord`, {
       method: "POST",
-      headers: { ...bearer(session.jwt), "content-type": "application/json" },
+      headers: { ...createBearerHeader(session.jwt), "content-type": "application/json" },
       body: JSON.stringify({ repo: session.did, collection: POST_COLLECTION, rkey: pending.rkey, record: pending.record }),
     });
   } catch {
@@ -272,37 +278,43 @@ async function sendCreate(ctx: StepContext, session: Session, pending: PendingPo
   throw toProviderError(answer, "Bluesky refused the post");
 }
 
-/** The post's URI if it exists, null if the PDS says it doesn't, undefined if we can't tell. */
-async function findPost(ctx: StepContext, session: Session, rkey: string): Promise<string | null | undefined> {
+/** Whether a post exists, as far as the PDS can tell us. */
+type PostLookup = { kind: "found"; uri: string } | { kind: "missing" } | { kind: "unknown" };
+
+async function findPost(ctx: StepContext, session: ActiveSession, rkey: string): Promise<PostLookup> {
   const query = new URLSearchParams({ repo: session.did, collection: POST_COLLECTION, rkey });
   try {
     const { response, data } = await fetchJson(ctx.fetch, `${session.serviceUrl}/xrpc/com.atproto.repo.getRecord?${query}`);
-    if (response.ok && typeof data.uri === "string") return data.uri;
-    if (data.error === "RecordNotFound") return null;
+    if (response.ok && typeof data.uri === "string") return { kind: "found", uri: data.uri };
+    if (data.error === "RecordNotFound") return { kind: "missing" };
   } catch {
     // A network failure: unknown.
   }
-  return undefined;
+  return { kind: "unknown" };
 }
 
-/** Creates the post once: an unknown outcome waits and checks for the record before sending again. */
-async function createPostOnce(ctx: StepContext, session: Session, pending: PendingPost): Promise<StepResult> {
+/**
+ * Creates the post once. The record and its key were saved by an earlier Step, so a repeated Step
+ * (after a crash) sends the same key; it always checks for the record first, and an unknown outcome
+ * waits and checks again rather than sending again.
+ */
+async function createPostOnce(ctx: StepContext, session: ActiveSession, pending: PendingPost): Promise<StepResult> {
   const done = (uri: string): StepResult => {
     const rkey = uri.split("/").pop();
     const profile = ctx.account.username || session.did;
     return { kind: "done", platformPostId: uri, url: rkey ? `https://bsky.app/profile/${profile}/post/${rkey}` : null, spent: {} };
   };
-  const existing = pending.tryCount > 0 ? await findPost(ctx, session, pending.rkey) : null;
-  if (existing) return done(existing);
-  if (existing === null) {
+  const existing = await findPost(ctx, session, pending.rkey);
+  if (existing.kind === "found") return done(existing.uri);
+  if (existing.kind === "missing") {
     let uri: string | null;
     try {
       uri = await sendCreate(ctx, session, pending);
     } catch (error) {
-      // A refused re-send may mean the earlier one landed meanwhile.
-      if (pending.tryCount > 0 && !(error instanceof SessionExpiredError)) {
+      // A refused send may mean an earlier one landed meanwhile.
+      if (!(error instanceof SessionExpiredError)) {
         const again = await findPost(ctx, session, pending.rkey);
-        if (again) return done(again);
+        if (again.kind === "found") return done(again.uri);
       }
       throw error;
     }
@@ -356,7 +368,9 @@ async function runPublishStep(ctx: StepContext, input: { text: string; media: Me
   const record: JsonObject = { $type: POST_COLLECTION, text: input.text, createdAt: new Date(ctx.now()).toISOString() };
   if (facets.length > 0) record.facets = facets as unknown as JsonObject[];
   if (embed) record.embed = embed;
-  return createPostOnce(ctx, session, { rkey: createTid(ctx.now()), record, tryCount: 0 });
+  // Save the record and its key before sending, so a repeated Step can never pick a new key.
+  const newPost: PendingPost = { rkey: createTid(ctx.now()), record, tryCount: 0 };
+  return { kind: "wait", afterMs: 0, state: { post: newPost as unknown as JsonObject }, spent: {} };
 }
 
 /** The Bluesky Provider. */
@@ -390,8 +404,11 @@ export const blueskyProvider = defineProvider({
       const appPassword = (values.appPassword ?? "").trim();
       if (!identifier || !appPassword) throw new ProviderError("Enter your handle and an app password.");
       const serviceUrl = normalizeServiceUrl(values.service);
-      const session = await createSession(fetch, serviceUrl, identifier, appPassword);
-      const profile = await fetchJson(fetch, `${serviceUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(session.did)}`, { headers: bearer(session.accessJwt) });
+      const session = await createSession(fetch, serviceUrl, identifier, appPassword).catch((error: unknown) => {
+        // While connecting, a refused login means the typed values are wrong, not that an Account needs reconnecting.
+        throw error instanceof ProviderError && error.needsReconnect ? new ProviderError(error.message) : error;
+      });
+      const profile = await fetchJson(fetch, `${serviceUrl}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(session.did)}`, { headers: createBearerHeader(session.accessJwt) });
       return [
         {
           platformUserId: session.did,
@@ -409,6 +426,7 @@ export const blueskyProvider = defineProvider({
     charCount: "graphemes",
     needsMedia: false,
     images: { maxCount: 4, types: ["image/jpeg", "image/png", "image/gif", "image/webp"], maxBytes: MAX_IMAGE_BYTES },
+    // https://docs.bsky.app/docs/tutorials/video: up to 100 MB and 3 minutes.
     videos: { maxCount: 1, types: ["video/mp4", "video/quicktime", "video/webm"], maxBytes: 100_000_000, maxDurationMs: 180_000 },
     allowsMixedMedia: false,
   },
@@ -419,9 +437,9 @@ export const blueskyProvider = defineProvider({
   ],
   options: z.object({}),
   validatePost(post) {
-    const bytes = countUtf8Bytes(post.text);
+    const bytes = countText(post.text, "utf8_bytes");
     const problems: string[] = [];
-    if (countGraphemes(post.text) > MAX_GRAPHEMES) problems.push(`Bluesky posts are limited to ${MAX_GRAPHEMES} characters.`);
+    if (countText(post.text, "graphemes") > MAX_GRAPHEMES) problems.push(`Bluesky posts are limited to ${MAX_GRAPHEMES} characters.`);
     if (bytes > MAX_TEXT_BYTES) problems.push(`This post is ${bytes} bytes; Bluesky allows ${MAX_TEXT_BYTES}. Shorten it (emoji take several bytes each).`);
     return problems;
   },

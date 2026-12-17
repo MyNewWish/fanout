@@ -7,13 +7,14 @@
  * outcome is recorded again instead of calling the network again.
  */
 import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId } from "../../shared/domain";
-import { readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import { markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
 import type { Env } from "../env";
 import type { StepResult } from "../provider";
 import { findProvider } from "../providers/registry";
 import { RETRY_POLICY } from "../scheduler";
-import { addPostEvent, findDeliveryRow, findPostRow, parseJsonObject, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
-import { runStep } from "./run-step";
+import { addPostEvent, findDeliveryRow, findPostRow, refreshPostStatus, type DeliveryRow } from "../posts/post-store";
+import { cancelDelivery } from "./delivery-alarm";
+import { createErrorResult, runStep } from "./run-step";
 
 /** Shortest wait between two Steps. */
 const MIN_STEP_GAP_MS = 1000;
@@ -69,17 +70,13 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
   const provider = findProvider(delivery.provider_id);
   const [post, account] = await Promise.all([findPostRow(env.DB, delivery.post_id as PostId), readAccountRecord(env, delivery.account_id as AccountId)]);
   const target = `${provider?.name ?? delivery.provider_id} · ${account?.label ?? "a disconnected account"}`;
-  const fail = (message: string): StepOutcome => ({
-    result: { kind: "error", message, isRetryable: false, needsReconnect: false, retryAfterMs: null, spent: {} },
-    at: Date.now(),
-    target,
-  });
+  const fail = (message: string): StepOutcome => ({ result: createErrorResult(message), at: Date.now(), target });
   if (!post) return fail("The post was deleted.");
   if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
   if (!account) return fail("This account was disconnected.");
 
-  const options = (parseJsonObject(post.options_by_provider)[provider.id] ?? {}) as JsonObject;
-  const text = (parseJsonObject(post.text_by_provider)[provider.id] as string | undefined)?.trim() || post.text;
+  const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
+  const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
   let result = await runStep(
     provider,
     {
@@ -98,10 +95,10 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
       },
       now: () => Date.now(),
     },
-    { text, media: [], options: provider.options.parse(options), state: parseJsonObject(delivery.state), stepNumber },
+    { text, media: [], options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
   );
   if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
-    result = { kind: "error", message: `${provider.name} kept processing for too long. Try again later.`, isRetryable: false, needsReconnect: false, retryAfterMs: null, spent: {} };
+    result = createErrorResult(`${provider.name} kept processing for too long. Try again later.`);
   }
   return { result, at: Date.now(), target };
 }
@@ -140,7 +137,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
              WHERE id = ? AND status = 'running'`,
           )
           .bind(JSON.stringify(error), result.needsReconnect ? "needs_reconnect" : null, at, deliveryId),
-        ...(result.needsReconnect ? [db.prepare("UPDATE accounts SET status = 'needs_reconnect' WHERE id = ?").bind(delivery.account_id)] : []),
+        ...(result.needsReconnect ? [markAccountNeedsReconnect(db, delivery.account_id as AccountId)] : []),
         addPostEvent(db, { postId, deliveryId, type: "failed", message: `${target} failed: ${result.message}`, at }),
         ...refreshPostStatus(db, postId, at),
       ]);
@@ -161,4 +158,23 @@ export async function abandonDelivery(env: Env, deliveryId: DeliveryId, message:
   if (!row) return;
   const postId = row.post_id as PostId;
   await env.DB.batch([addPostEvent(env.DB, { postId, deliveryId, type: "failed", message, at: now }), ...refreshPostStatus(env.DB, postId, now)]);
+}
+
+/** Fails every unfinished Delivery to an Account and stops their alarms, e.g. when it is disconnected. */
+export async function stopAccountDeliveries(env: Env, accountId: AccountId, message: string): Promise<void> {
+  const now = Date.now();
+  const error: DeliveryError = { message, isRetryable: false, needsReconnect: true, retryAfterMs: null };
+  const { results } = await env.DB.prepare(
+    `UPDATE deliveries SET status = 'failed', error = ?, retry_block = 'needs_reconnect', state = '{}', updated_at = ?
+     WHERE account_id = ? AND status IN ('pending', 'running', 'postponed') RETURNING id, post_id`,
+  )
+    .bind(JSON.stringify(error), now, accountId)
+    .all<{ id: string; post_id: string }>();
+  if (results.length === 0) return;
+  const postIds = [...new Set(results.map((r) => r.post_id as PostId))];
+  await env.DB.batch([
+    ...results.map((r) => addPostEvent(env.DB, { postId: r.post_id as PostId, deliveryId: r.id as DeliveryId, type: "failed", message, at: now })),
+    ...postIds.flatMap((postId) => refreshPostStatus(env.DB, postId, now)),
+  ]);
+  await Promise.all(results.map((r) => cancelDelivery(env, r.id as DeliveryId).catch((e: unknown) => console.error(`Couldn't cancel delivery ${r.id}:`, e))));
 }

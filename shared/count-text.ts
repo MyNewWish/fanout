@@ -4,9 +4,9 @@
 /** Counts text the way each network does, so the composer and the server agree. */
 import type { CharCount } from "./provider-data";
 
-/** X counts every link as this many characters (t.co). */
+/** X counts every link as this many characters (t.co). https://docs.x.com/resources/fundamentals/counting-characters */
 const X_URL_LENGTH = 23;
-/** Code point ranges X counts as one character; everything else (CJK, emoji) counts as two. */
+/** Code point ranges X counts as one character; everything else (CJK, emoji) counts as two. Same source; values from twitter-text config v3. */
 const X_LIGHT_RANGES: readonly [number, number][] = [
   [0, 4351],
   [8192, 8205],

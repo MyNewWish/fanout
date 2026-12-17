@@ -10,7 +10,7 @@ import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
 import { createPost, PostRejectedError } from "../posts/create-post";
 import { deletePostRows, findPostRow, listDeliveryIds, listPostSummaries, readPostDetail } from "../posts/post-store";
-import { cancelDelivery } from "../scheduler/delivery-object";
+import { cancelDelivery } from "../scheduler/delivery-alarm";
 
 /** The /api/posts routes; signed in. */
 export const postRoutes = new Hono<AppEnv>();

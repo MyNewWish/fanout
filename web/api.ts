@@ -88,3 +88,15 @@ export function useApi<R extends ApiRoute>(route: R, options?: CallOptions<R>, k
   }, [route, key, version]);
   return { ...state, reload };
 }
+
+/** A refused form: the message, and which field it was about (null for the whole form). */
+export interface FormError {
+  message: string;
+  field: string | null;
+}
+
+/** Explains why a form's request failed. */
+export function readFormError(error: unknown): FormError {
+  if (error instanceof ApiRequestError) return { message: error.message, field: error.field };
+  return { message: "Fanout couldn't be reached. Try again.", field: null };
+}

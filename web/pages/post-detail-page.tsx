@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import type { PostDetail } from "../../shared/api";
 import type { Delivery, PostId } from "../../shared/domain";
 import { callApi, useApi } from "../api";
+import { BackLinkPage } from "../components/back-link-page";
 import { DeliveryStatusPill } from "../components/post-status";
 import { buttonClass, Card, Notice } from "../components/ui";
 import { formatTime, formatWhen, summarizeText } from "../format";
@@ -42,12 +43,9 @@ export function PostDetailPage() {
 
 function Page({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex max-w-[1160px] flex-col gap-5 px-6 pt-7 pb-14">
-      <Link to="/posts" className="text-accent self-start text-sm font-semibold no-underline">
-        ← Posts
-      </Link>
+    <BackLinkPage to="/posts" label="Posts">
       {children}
-    </div>
+    </BackLinkPage>
   );
 }
 
@@ -89,7 +87,7 @@ function PostView({ detail }: { detail: PostDetail }) {
             <h2 className="font-display text-lg font-bold">Deliveries</h2>
             <div className="flex flex-col">
               {deliveries.map((delivery) => (
-                <DeliveryRow key={delivery.id} delivery={delivery} />
+                <DeliveryLine key={delivery.id} delivery={delivery} />
               ))}
             </div>
           </Card>
@@ -115,7 +113,7 @@ function PostView({ detail }: { detail: PostDetail }) {
   );
 }
 
-function DeliveryRow({ delivery }: { delivery: Delivery }) {
+function DeliveryLine({ delivery }: { delivery: Delivery }) {
   const { bootstrap } = useBootstrap();
   const { timezone } = bootstrap.settings;
   const provider = bootstrap.providers.find((p) => p.id === delivery.providerId);

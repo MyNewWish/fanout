@@ -63,6 +63,7 @@ Each suffix means one thing. Don't invent others such as `Info`, `Data` or `DTO`
 | `Input` | What a caller sends to create or change something: `PostInput`. |
 | `Context` | Values handed to a Provider method: `ProviderContext`, `StepContext`. |
 | `Schema` | A Zod schema value: `scheduleSchema`. Its type is `z.output<typeof scheduleSchema>`. |
+| `Row` | A D1 row exactly as stored (snake_case columns, JSON as text): `PostRow`. Server only; never sent to a client. |
 
 ## 3. Shapes
 
