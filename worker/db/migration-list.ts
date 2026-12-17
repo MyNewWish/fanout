@@ -2,7 +2,11 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 import initial from "../../migrations/0001_initial.sql";
+import signIn from "../../migrations/0002_sign_in.sql";
 import type { Migration } from "../migrations";
 
 /** Every migration file in migrations/, in order. Add a line here with each new file. */
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: "initial", sql: initial }];
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: "initial", sql: initial },
+  { version: 2, name: "sign_in", sql: signIn },
+];

@@ -186,9 +186,19 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+/** The services people sign in with. */
+export const SIGN_IN_PROVIDERS = ["github", "google"] as const;
+/** A service people sign in with. */
+export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
+
 /** Whether sign-in works yet; before it does, only the public setup page is shown. */
 export interface SetupState {
+  /** True when a sign-in app is set and ALLOWED_EMAILS and ENCRYPTION_KEY exist. */
   isSignInConfigured: boolean;
+  /** Sign-in apps whose id and secret are both set. */
+  signInProviders: SignInProvider[];
+  /** Required secrets that are not set yet, by name. */
+  missingSecrets: ("ALLOWED_EMAILS" | "ENCRYPTION_KEY")[];
   /** Callback URLs to register with GitHub and Google. */
   callbackUrls: { github: string; google: string };
 }

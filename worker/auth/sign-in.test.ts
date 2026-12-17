@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+// Sign-in, sessions, the allowlist and the public setup page, through the Worker (spec, seam 1).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SetupState } from "../../shared/api";
+import worker from "../index";
+import { createFakeContext, createFakeEnv } from "../testing/fake-env";
+import { createFakeNetwork, type FakeNetwork } from "../testing/fake-network";
+import { ORIGIN, signIn, withGitHubSignIn, withGoogleSignIn } from "../testing/sign-in";
+
+let network: FakeNetwork;
+
+beforeEach(() => {
+  network = createFakeNetwork();
+  vi.stubGlobal("fetch", network.fetch);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function request(path: string, init: RequestInit = {}): Request {
+  return new Request(`${ORIGIN}${path}`, { redirect: "manual", ...init });
+}
+
+describe("the public setup page", () => {
+  it("says sign-in isn't set up and gives the callback URLs when no sign-in app is configured", async () => {
+    const response = await worker.fetch(request("/api/setup"), createFakeEnv(), createFakeContext());
+
+    expect(await response.json()).toEqual({
+      isSignInConfigured: false,
+      signInProviders: [],
+      missingSecrets: [],
+      callbackUrls: { github: `${ORIGIN}/auth/github/callback`, google: `${ORIGIN}/auth/google/callback` },
+    } satisfies SetupState);
+  });
+
+  it("reports sign-in configured once a GitHub app is set", async () => {
+    const response = await worker.fetch(request("/api/setup"), withGitHubSignIn(createFakeEnv()), createFakeContext());
+
+    expect(await response.json()).toMatchObject({ isSignInConfigured: true, signInProviders: ["github"] });
+  });
+
+  it("keeps sign-in off and names the missing secrets while the allowlist or encryption key is missing", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    env.ALLOWED_EMAILS = "";
+
+    const setup = await worker.fetch(request("/api/setup"), env, createFakeContext());
+    const start = await worker.fetch(request("/auth/github/start"), env, createFakeContext());
+
+    expect(await setup.json()).toMatchObject({ isSignInConfigured: false, missingSecrets: ["ALLOWED_EMAILS"] });
+    expect(start.headers.get("location")).toBe("/");
+    expect(network.requests).toEqual([]);
+  });
+});
+
+describe("signing in", () => {
+  it("sends the browser to GitHub with a state and an S256 PKCE challenge", async () => {
+    const response = await worker.fetch(request("/auth/github/start"), withGitHubSignIn(createFakeEnv()), createFakeContext());
+    const location = new URL(response.headers.get("location") ?? "");
+
+    expect(response.status).toBe(302);
+    expect(location.origin + location.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(location.searchParams.get("client_id")).toBe("gh-client");
+    expect(location.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/auth/github/callback`);
+    expect(location.searchParams.get("scope")).toBe("read:user user:email");
+    expect(location.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(location.searchParams.get("state")).toMatch(/^[\w-]{40,}$/);
+  });
+
+  it("admits a verified GitHub email on the allowlist, whatever its letter case", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    env.ALLOWED_EMAILS = "Owner@Example.com, friend@example.com";
+
+    const { response, cookie } = await signIn(env, network, { provider: "github", email: "owner@example.COM" });
+    const session = await worker.fetch(request("/api/session", { headers: { cookie } }), env, createFakeContext());
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("set-cookie")).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    expect(await session.json()).toEqual({ isSignedIn: true, email: "owner@example.com" });
+  });
+
+  it("admits a verified Google email on the allowlist", async () => {
+    const env = withGoogleSignIn(createFakeEnv());
+
+    const { cookie } = await signIn(env, network, { provider: "google", email: "owner@example.com" });
+    const session = await worker.fetch(request("/api/session", { headers: { cookie } }), env, createFakeContext());
+
+    expect(await session.json()).toEqual({ isSignedIn: true, email: "owner@example.com" });
+  });
+
+  it("refuses an email that isn't on the allowlist", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+
+    const { response } = await signIn(env, network, { provider: "github", email: "stranger@example.com" });
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=not_allowed");
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("refuses an allowed email the sign-in provider hasn't verified", async () => {
+    const env = withGoogleSignIn(createFakeEnv());
+
+    const { response } = await signIn(env, network, { provider: "google", email: "owner@example.com", isVerified: false });
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=not_verified");
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("uses each sign-in state once", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    const { state } = await signIn(env, network, { provider: "github", email: "owner@example.com" });
+
+    const replay = await worker.fetch(request(`/auth/github/callback?code=again&state=${state}`), env, createFakeContext());
+
+    expect(replay.headers.get("location")).toBe("/sign-in?error=expired");
+    expect(replay.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("returns to the page that asked for sign-in, but never to another site", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+
+    const local = await signIn(env, network, { provider: "github", email: "owner@example.com", returnTo: "/posts?status=failed" });
+    const foreign = await signIn(env, network, { provider: "github", email: "owner@example.com", returnTo: "//evil.example/x" });
+
+    expect(local.response.headers.get("location")).toBe("/posts?status=failed");
+    expect(foreign.response.headers.get("location")).toBe("/");
+  });
+});
+
+describe("sessions", () => {
+  it("refuses signed-in routes without a session", async () => {
+    const response = await worker.fetch(request("/api/bootstrap"), withGitHubSignIn(createFakeEnv()), createFakeContext());
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
+  });
+
+  it("serves signed-in routes with a session and records the instance URL", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    const { cookie } = await signIn(env, network, { provider: "github", email: "owner@example.com" });
+
+    const response = await worker.fetch(request("/api/bootstrap", { headers: { cookie } }), env, createFakeContext());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ user: { email: "owner@example.com" }, instanceUrl: ORIGIN });
+  });
+
+  it("ends the session on sign-out, so the same cookie stops working", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    const { cookie } = await signIn(env, network, { provider: "github", email: "owner@example.com" });
+
+    const signOut = await worker.fetch(
+      request("/api/session/sign-out", { method: "POST", headers: { cookie, origin: ORIGIN } }),
+      env,
+      createFakeContext(),
+    );
+    const after = await worker.fetch(request("/api/bootstrap", { headers: { cookie } }), env, createFakeContext());
+
+    expect(signOut.status).toBe(204);
+    expect(signOut.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+    expect(after.status).toBe(401);
+  });
+
+  it("locks a person out on their next request once their email leaves the allowlist", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    env.ALLOWED_EMAILS = "owner@example.com,friend@example.com";
+    const { cookie } = await signIn(env, network, { provider: "github", email: "friend@example.com" });
+
+    env.ALLOWED_EMAILS = "owner@example.com";
+    const response = await worker.fetch(request("/api/bootstrap", { headers: { cookie } }), env, createFakeContext());
+    env.ALLOWED_EMAILS = "owner@example.com,friend@example.com";
+    const readded = await worker.fetch(request("/api/bootstrap", { headers: { cookie } }), env, createFakeContext());
+
+    expect(response.status).toBe(401);
+    expect(readded.status).toBe(401);
+  });
+
+  it("refuses a state-changing request from another origin, or with no origin at all", async () => {
+    const env = withGitHubSignIn(createFakeEnv());
+    const { cookie } = await signIn(env, network, { provider: "github", email: "owner@example.com" });
+
+    const foreign = await worker.fetch(
+      request("/api/session/sign-out", { method: "POST", headers: { cookie, origin: "https://evil.example" } }),
+      env,
+      createFakeContext(),
+    );
+    const missing = await worker.fetch(request("/api/session/sign-out", { method: "POST", headers: { cookie } }), env, createFakeContext());
+    const still = await worker.fetch(request("/api/session", { headers: { cookie } }), env, createFakeContext());
+
+    expect(foreign.status).toBe(403);
+    expect(missing.status).toBe(403);
+    expect(await still.json()).toMatchObject({ isSignedIn: true });
+  });
+});

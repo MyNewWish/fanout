@@ -62,22 +62,24 @@ export function createMigrationRunner(db: D1Database, migrations: readonly Migra
   return { pending, apply };
 }
 
-/** This isolate's migration run, in flight or finished; null before the first request or after a failure. */
-let migrationRun: Promise<void> | null = null;
+/** Each database's migration run in this isolate, in flight or finished; absent after a failure. */
+const migrationRuns = new WeakMap<D1Database, Promise<void>>();
 
 /**
  * Brings the database up to date once per isolate: concurrent requests share one run, and a failed
  * run is forgotten so the next request tries again.
  */
 export function ensureMigrated(db: D1Database): Promise<void> {
-  if (!migrationRun) {
-    const run = createMigrationRunner(db, MIGRATIONS)
+  let run = migrationRuns.get(db);
+  if (!run) {
+    const started = createMigrationRunner(db, MIGRATIONS)
       .apply()
       .then(() => undefined);
-    migrationRun = run;
-    run.catch(() => {
-      if (migrationRun === run) migrationRun = null;
+    migrationRuns.set(db, started);
+    started.catch(() => {
+      if (migrationRuns.get(db) === started) migrationRuns.delete(db);
     });
+    run = started;
   }
-  return migrationRun;
+  return run;
 }

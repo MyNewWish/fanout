@@ -2,20 +2,26 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * The Worker: the API under /api (later also sign-in, OAuth callbacks, MCP and media), the 15-minute
- * cron safety net, and the Durable Object classes. Static assets are served by Cloudflare before the
- * Worker runs, with the same security headers (see web's `_headers`).
+ * The Worker: sign-in under /auth, the API under /api (later also OAuth callbacks, MCP and media), the
+ * 15-minute cron safety net, and the Durable Object classes. Static assets are served by Cloudflare
+ * before the Worker runs, with the same security headers (see web's `_headers`).
  */
 import { Hono } from "hono";
+import { buildBootstrap } from "./api/bootstrap";
+import { publicRoutes } from "./api/public-routes";
+import { authRoutes } from "./auth/routes";
+import { deleteExpiredSessions, requireSession } from "./auth/sessions";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
+import type { AppEnv } from "./http/app-env";
 import { createErrorResponse } from "./http/errors";
+import { requireSameOrigin } from "./http/same-origin";
 import { addSecurityHeaders } from "./http/security-headers";
 
 export { AccountObject } from "./scheduler/account-object";
 export { DeliveryObject } from "./scheduler/delivery-object";
 
-const app = new Hono<{ Bindings: Env }>();
+const app = new Hono<AppEnv>();
 
 app.use(addSecurityHeaders());
 app.use(async (c, next) => {
@@ -28,6 +34,17 @@ app.use(async (c, next) => {
   await next();
 });
 
+app.route("/auth", authRoutes);
+
+app.use("/api/*", requireSameOrigin());
+app.route("/api", publicRoutes);
+
+/** Every route below needs a signed-in user. */
+const signedIn = new Hono<AppEnv>();
+signedIn.use(requireSession());
+signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
+app.route("/api", signedIn);
+
 app.notFound(() => createErrorResponse("not_found", "No such route."));
 app.onError((error) => {
   console.error(error);
@@ -39,5 +56,6 @@ export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {
     await ensureMigrated(env.DB);
+    await deleteExpiredSessions(env.DB, Date.now());
   },
 } satisfies ExportedHandler<Env>;

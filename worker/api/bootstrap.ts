@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/** GET /api/bootstrap: everything the dashboard loads on start. */
+import type { Bootstrap, EmailStatus, Settings } from "../../shared/api";
+import { parseEmailList } from "../auth/allowlist";
+import type { Env } from "../env";
+import { readSetting, recordInstanceUrl } from "../settings";
+
+/** The default time zone until the user picks one. */
+const DEFAULT_TIMEZONE = "UTC";
+
+/** Whether optional email is on: it needs both the EMAIL binding and EMAIL_FROM. */
+export function readEmailStatus(env: Env): EmailStatus {
+  const isConfigured = Boolean(env.EMAIL && env.EMAIL_FROM);
+  return {
+    isConfigured,
+    from: isConfigured ? (env.EMAIL_FROM ?? null) : null,
+    recipients: parseEmailList(env.NOTIFY_EMAILS || env.ALLOWED_EMAILS),
+  };
+}
+
+/** The instance-wide settings. */
+export async function readSettings(env: Env): Promise<Settings> {
+  return { timezone: (await readSetting(env.DB, "timezone")) ?? DEFAULT_TIMEZONE, email: readEmailStatus(env) };
+}
+
+/** Builds the bootstrap for a signed-in user. Providers and Accounts arrive with ticket 05. */
+export async function buildBootstrap(env: Env, email: string, origin: string): Promise<Bootstrap> {
+  await recordInstanceUrl(env.DB, origin);
+  return {
+    user: { email },
+    instanceUrl: origin,
+    settings: await readSettings(env),
+    providers: [],
+    accounts: [],
+    unreadNotificationCount: 0,
+  };
+}

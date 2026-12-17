@@ -25,9 +25,9 @@ function readTableNames(db: FakeD1): string[] {
 }
 
 describe("the Worker", () => {
-  it("answers an unknown API route with a not_found error and the security headers", async () => {
+  it("answers an unknown route with a not_found error and the security headers", async () => {
     const worker = await loadWorker();
-    const response = await worker.fetch(buildRequest("/api/nothing-here"), createFakeEnv(), createFakeContext());
+    const response = await worker.fetch(buildRequest("/auth/nothing-here"), createFakeEnv(), createFakeContext());
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: { code: "not_found", message: "No such route.", field: null } });
@@ -42,21 +42,21 @@ describe("the Worker", () => {
     const worker = await loadWorker();
     const env = createFakeEnv();
 
-    await worker.fetch(buildRequest("/api/nothing-here"), env, createFakeContext());
+    await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql"]);
     expect(readTableNames(env.DB)).toContain("settings");
   });
 
   it("does not touch the schema again on later requests", async () => {
     const worker = await loadWorker();
     const env = createFakeEnv();
-    await worker.fetch(buildRequest("/api/a"), env, createFakeContext());
+    await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
     env.DB.failNext = /d1_migrations/;
 
-    const response = await worker.fetch(buildRequest("/api/b"), env, createFakeContext());
+    const response = await worker.fetch(buildRequest("/api/session"), env, createFakeContext());
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(200);
     expect(env.DB.failNext).not.toBeNull();
   });
 
@@ -64,14 +64,14 @@ describe("the Worker", () => {
     const env = createFakeEnv();
     const isolates = [await loadWorker(), await loadWorker(), await loadWorker()];
     const requests = isolates.flatMap((worker) => [
-      worker.fetch(buildRequest("/api/a"), env, createFakeContext()),
-      worker.fetch(buildRequest("/api/b"), env, createFakeContext()),
+      worker.fetch(buildRequest("/api/setup"), env, createFakeContext()),
+      worker.fetch(buildRequest("/api/session"), env, createFakeContext()),
     ]);
 
     const responses = await Promise.all(requests);
 
-    expect(responses.map((r) => r.status)).toEqual([404, 404, 404, 404, 404, 404]);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql"]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql"]);
   });
 
   it("answers 500 while the database is unreachable and migrates on the next request", async () => {
@@ -79,15 +79,15 @@ describe("the Worker", () => {
     const env = createFakeEnv();
     env.DB.failNext = /d1_migrations/;
 
-    const failed = await worker.fetch(buildRequest("/api/a"), env, createFakeContext());
-    const next = await worker.fetch(buildRequest("/api/a"), env, createFakeContext());
+    const failed = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
+    const next = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({
       error: { code: "internal", message: "The database isn't ready. Try again in a moment.", field: null },
     });
-    expect(next.status).toBe(404);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql"]);
+    expect(next.status).toBe(200);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql"]);
   });
 
   it("applies migrations from the cron safety net too", async () => {
@@ -98,6 +98,6 @@ describe("the Worker", () => {
 
     await worker.scheduled(cron, env);
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql"]);
   });
 });
