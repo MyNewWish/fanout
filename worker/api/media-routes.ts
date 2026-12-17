@@ -40,7 +40,9 @@ mediaApiRoutes.post("/", async (c) => {
       width: readNumberHeader(request, "x-width"),
       height: readNumberHeader(request, "x-height"),
     });
-    return c.json(await toMedia(c.env, row, new URL(request.url).origin));
+    const media = await toMedia(c.env, row, new URL(request.url).origin);
+    await recordActivity(c.env.DB, c.get("actor"), { action: "media_upload", target: { kind: "media", id: media.id }, detail: { type: media.type, sizeBytes: media.sizeBytes } });
+    return c.json(media);
   } catch (error) {
     if (error instanceof MediaRejectedError) return createErrorResponse("validation", error.message);
     throw error;

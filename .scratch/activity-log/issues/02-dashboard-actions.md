@@ -6,8 +6,8 @@ Spec: `../spec.md` (section "Actions recorded").
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each state-changing route records exactly one entry with the right action and target
-- [ ] A new state-changing route without an entry fails the table test
-- [ ] AI client approve, deny and revoke are recorded
+- [x] Each state-changing route records exactly one entry with the right action and target
+- [x] A new state-changing route without an entry fails the table test
+- [x] AI client approve, deny and revoke are recorded
