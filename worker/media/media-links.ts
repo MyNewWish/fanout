@@ -27,26 +27,41 @@ export async function createMediaLink(secret: string, origin: string, mediaId: M
   return `${origin}${buildPath(mediaId, purpose)}?exp=${expiresAt}&sig=${signature}`;
 }
 
-/** What an MCP upload URL allows: one file of this type and size, under this id, within the hour. */
+/**
+ * What an MCP upload URL allows: one file of this type and size, under this id, within the hour. It
+ * names the email and AI client that asked for it, so the upload's Activity entry is theirs.
+ */
 export interface UploadGrant {
   mediaId: MediaId;
   type: string;
   sizeBytes: number;
   filename: string;
   expiresAt: number;
+  email: string;
+  clientId: string;
+  clientName: string;
 }
 
 /** How long an upload URL works. */
 export const UPLOAD_LINK_LIFETIME_MS = 3_600_000;
 
 function describeUpload(grant: UploadGrant): string {
-  return JSON.stringify([grant.mediaId, grant.type, grant.sizeBytes, grant.filename, grant.expiresAt]);
+  return JSON.stringify([grant.mediaId, grant.type, grant.sizeBytes, grant.filename, grant.expiresAt, grant.email, grant.clientId, grant.clientName]);
 }
 
 /** A signed URL to PUT one file to. It works once: the id it names can only be stored once. */
 export async function createUploadLink(secret: string, origin: string, grant: UploadGrant): Promise<string> {
   const signature = await signText(secret, "upload-link", describeUpload(grant));
-  const query = new URLSearchParams({ type: grant.type, size: String(grant.sizeBytes), name: grant.filename, exp: String(grant.expiresAt), sig: signature });
+  const query = new URLSearchParams({
+    type: grant.type,
+    size: String(grant.sizeBytes),
+    name: grant.filename,
+    exp: String(grant.expiresAt),
+    email: grant.email,
+    client: grant.clientId,
+    clientName: grant.clientName,
+    sig: signature,
+  });
   return `${origin}/media/uploads/${grant.mediaId}?${query}`;
 }
 
@@ -58,6 +73,9 @@ export async function readUploadLink(secret: string, mediaId: MediaId, url: URL,
     sizeBytes: Number(url.searchParams.get("size")),
     filename: url.searchParams.get("name") ?? "",
     expiresAt: Number(url.searchParams.get("exp")),
+    email: url.searchParams.get("email") ?? "",
+    clientId: url.searchParams.get("client") ?? "",
+    clientName: url.searchParams.get("clientName") ?? "",
   };
   const signature = url.searchParams.get("sig");
   if (!signature || !Number.isFinite(grant.expiresAt) || grant.expiresAt < now) return null;
