@@ -35,6 +35,10 @@ npm run check                    # typecheck, tests, build and a dry-run bundle,
 
 Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) before changing code. Every source file starts with the license header in section 8 of the standards.
 
+## Contributing
+
+Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. Contributions are accepted under the same AGPL-3.0 license.
+
 ## License
 
 Copyright (c) 2026 [MyNewWish LLC](https://mynewwish.com). Licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
