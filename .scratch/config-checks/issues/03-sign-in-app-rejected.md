@@ -6,8 +6,8 @@ Spec: `../spec.md` (section "Sign-in errors").
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] GitHub `incorrect_client_credentials` and Google `invalid_client` lead to `app_rejected`, with the code logged
-- [ ] `redirect_uri_mismatch` in the callback leads to `app_rejected`
-- [ ] `access_denied` leads to `denied`; a network error leads to `failed`
+- [x] GitHub `incorrect_client_credentials` and Google `invalid_client` lead to `app_rejected`, with the code logged
+- [x] `redirect_uri_mismatch` in the callback leads to `app_rejected`
+- [x] `access_denied` leads to `denied`; a network error leads to `failed`
