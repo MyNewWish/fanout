@@ -24,7 +24,7 @@
         "description": "Email addresses allowed to sign in, separated by commas. Only these people can use your instance."
       },
       "ENCRYPTION_KEY": {
-        "description": "A long random string that encrypts your tokens and app keys. Generate one with `openssl rand -base64 32` and keep it safe: changing it later disconnects every account."
+        "description": "A long random string that encrypts your tokens and Provider App secrets. Generate one with `openssl rand -base64 32` and keep it safe: changing it later disconnects every account."
       }
     }
   },

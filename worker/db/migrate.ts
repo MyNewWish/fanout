@@ -14,8 +14,9 @@ function toFileName(migration: Migration): string {
 }
 
 /**
- * Splits a migration file into statements for one D1 batch. Statements end with `;` at the end of a
- * line, and `--` comment lines are dropped; migrations therefore contain no triggers.
+ * Splits a migration file into statements for one D1 batch. The format is stricter than wrangler's (see
+ * CLAUDE.md): a statement ends with `;` at the end of a line, `--` comments take whole lines, and no
+ * statement holds a `;` inside it, so migrations contain no triggers.
  */
 function splitStatements(sql: string): string[] {
   return sql
@@ -61,21 +62,22 @@ export function createMigrationRunner(db: D1Database, migrations: readonly Migra
   return { pending, apply };
 }
 
-let migrated: Promise<void> | null = null;
+/** This isolate's migration run, in flight or finished; null before the first request or after a failure. */
+let migrationRun: Promise<void> | null = null;
 
 /**
  * Brings the database up to date once per isolate: concurrent requests share one run, and a failed
  * run is forgotten so the next request tries again.
  */
 export function ensureMigrated(db: D1Database): Promise<void> {
-  if (!migrated) {
+  if (!migrationRun) {
     const run = createMigrationRunner(db, MIGRATIONS)
       .apply()
       .then(() => undefined);
-    migrated = run;
+    migrationRun = run;
     run.catch(() => {
-      if (migrated === run) migrated = null;
+      if (migrationRun === run) migrationRun = null;
     });
   }
-  return migrated;
+  return migrationRun;
 }

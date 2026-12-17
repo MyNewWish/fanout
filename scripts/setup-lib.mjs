@@ -11,7 +11,7 @@
  * @param {string} [platform]
  * @returns {{ file: string; args: string[]; shell: boolean }}
  */
-export function command(bin, args, platform = process.platform) {
+export function buildCommand(bin, args, platform = process.platform) {
   if (platform === "win32") return { file: [bin, ...args].join(" "), args: [], shell: true };
   return { file: bin, args, shell: false };
 }
@@ -51,17 +51,17 @@ export function parseEmailList(text) {
 
 /**
  * Which secrets to write. ENCRYPTION_KEY is written only when the Worker has none: replacing it makes
- * every stored token and app key unreadable. ALLOWED_EMAILS is written when emails were typed, kept
+ * every stored token and Provider App secret unreadable. ALLOWED_EMAILS is written when emails were typed, kept
  * when none were typed on a re-run, and required on a first setup.
- * @param {{ existing: Set<string> | null; typedEmails: string }} input
+ * @param {{ existingSecretNames: Set<string> | null; typedEmails: string }} input
  * @returns {{ ok: false; reason: "secrets_unreadable" | "emails_needed" } | { ok: true; allowedEmails: "typed" | "keep"; encryptionKey: "generate" | "keep" }}
  */
-export function planSecrets({ existing, typedEmails }) {
-  if (!existing) return { ok: false, reason: "secrets_unreadable" };
-  if (!typedEmails && !existing.has("ALLOWED_EMAILS")) return { ok: false, reason: "emails_needed" };
+export function planSecrets({ existingSecretNames, typedEmails }) {
+  if (!existingSecretNames) return { ok: false, reason: "secrets_unreadable" };
+  if (!typedEmails && !existingSecretNames.has("ALLOWED_EMAILS")) return { ok: false, reason: "emails_needed" };
   return {
     ok: true,
     allowedEmails: typedEmails ? "typed" : "keep",
-    encryptionKey: existing.has("ENCRYPTION_KEY") ? "keep" : "generate",
+    encryptionKey: existingSecretNames.has("ENCRYPTION_KEY") ? "keep" : "generate",
   };
 }

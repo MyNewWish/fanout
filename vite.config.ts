@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 import { toHeadersFile } from "./worker/http/security-headers";
 
 /** Writes the static assets' `_headers` file from the Worker's SECURITY_HEADERS, so both stay the same. */
-function securityHeadersFile(): Plugin {
+function writeSecurityHeadersFile(): Plugin {
   return {
     name: "security-headers-file",
     apply: "build",
@@ -17,11 +17,13 @@ function securityHeadersFile(): Plugin {
   };
 }
 
-const worker = "http://localhost:8787";
+/** Where `wrangler dev` serves the Worker while `vite` serves the dashboard. */
+const WORKER_URL = "http://localhost:8787";
 
+/** Builds web/ into dist/, the Worker's static assets. */
 export default defineConfig({
   root: "web",
-  plugins: [react(), tailwindcss(), securityHeadersFile()],
+  plugins: [react(), tailwindcss(), writeSecurityHeadersFile()],
   build: { outDir: "../dist", emptyOutDir: true },
-  server: { proxy: { "/api": worker } },
+  server: { proxy: { "/api": WORKER_URL } },
 });

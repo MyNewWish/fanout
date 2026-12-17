@@ -30,7 +30,7 @@ export const SECURITY_HEADERS = {
 } as const;
 
 /** Hono middleware that sets SECURITY_HEADERS on every response. */
-export function securityHeaders(): MiddlewareHandler {
+export function addSecurityHeaders(): MiddlewareHandler {
   return async (c, next) => {
     await next();
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) c.res.headers.set(name, value);

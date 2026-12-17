@@ -4,7 +4,7 @@
 import { defineConfig, type Plugin } from "vitest/config";
 
 /** Loads `.sql` files as text, as wrangler's Text rule does in the real bundle. */
-function sqlAsText(): Plugin {
+function loadSqlAsText(): Plugin {
   return {
     name: "sql-as-text",
     transform(code, id) {
@@ -13,9 +13,10 @@ function sqlAsText(): Plugin {
   };
 }
 
+/** Tests sit next to the code they cover. */
 // Tests sit next to the code they cover: *.test.ts run, *.test-d.ts are type tests.
 export default defineConfig({
-  plugins: [sqlAsText()],
+  plugins: [loadSqlAsText()],
   test: {
     include: ["{worker,shared,web,scripts}/**/*.test.ts"],
     typecheck: { include: ["{worker,shared,web}/**/*.test-d.ts"], tsconfig: "./tsconfig.json" },

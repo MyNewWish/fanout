@@ -3,11 +3,11 @@
 
 // The guided setup's decisions (scripts/setup-lib.mjs).
 import { describe, expect, it } from "vitest";
-import { command, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
+import { buildCommand, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
   it("first setup: writes the typed emails and generates the encryption key", () => {
-    expect(planSecrets({ existing: new Set(), typedEmails: "ana@example.com" })).toEqual({
+    expect(planSecrets({ existingSecretNames: new Set(), typedEmails: "ana@example.com" })).toEqual({
       ok: true,
       allowedEmails: "typed",
       encryptionKey: "generate",
@@ -15,12 +15,12 @@ describe("planSecrets", () => {
   });
 
   it("first setup with no emails typed: stops, because nobody could sign in", () => {
-    expect(planSecrets({ existing: new Set(), typedEmails: "" })).toEqual({ ok: false, reason: "emails_needed" });
+    expect(planSecrets({ existingSecretNames: new Set(), typedEmails: "" })).toEqual({ ok: false, reason: "emails_needed" });
   });
 
   it("re-run: never replaces an existing ENCRYPTION_KEY", () => {
     const existing = new Set(["ALLOWED_EMAILS", "ENCRYPTION_KEY"]);
-    expect(planSecrets({ existing, typedEmails: "ana@example.com, ben@example.com" })).toEqual({
+    expect(planSecrets({ existingSecretNames: existing, typedEmails: "ana@example.com, ben@example.com" })).toEqual({
       ok: true,
       allowedEmails: "typed",
       encryptionKey: "keep",
@@ -29,11 +29,11 @@ describe("planSecrets", () => {
 
   it("re-run with no emails typed keeps the current allowlist", () => {
     const existing = new Set(["ALLOWED_EMAILS", "ENCRYPTION_KEY"]);
-    expect(planSecrets({ existing, typedEmails: "" })).toEqual({ ok: true, allowedEmails: "keep", encryptionKey: "keep" });
+    expect(planSecrets({ existingSecretNames: existing, typedEmails: "" })).toEqual({ ok: true, allowedEmails: "keep", encryptionKey: "keep" });
   });
 
   it("changes nothing when the current secrets can't be read", () => {
-    expect(planSecrets({ existing: null, typedEmails: "ana@example.com" })).toEqual({ ok: false, reason: "secrets_unreadable" });
+    expect(planSecrets({ existingSecretNames: null, typedEmails: "ana@example.com" })).toEqual({ ok: false, reason: "secrets_unreadable" });
   });
 });
 
@@ -61,12 +61,12 @@ describe("parseSecretNames", () => {
   });
 });
 
-describe("command", () => {
+describe("buildCommand", () => {
   it("runs npm and npx directly on macOS and Linux", () => {
-    expect(command("npx", ["wrangler", "deploy"], "linux")).toEqual({ file: "npx", args: ["wrangler", "deploy"], shell: false });
+    expect(buildCommand("npx", ["wrangler", "deploy"], "linux")).toEqual({ file: "npx", args: ["wrangler", "deploy"], shell: false });
   });
 
   it("goes through the shell on Windows, where npm and npx are .cmd shims", () => {
-    expect(command("npx", ["wrangler", "deploy"], "win32")).toEqual({ file: "npx wrangler deploy", args: [], shell: true });
+    expect(buildCommand("npx", ["wrangler", "deploy"], "win32")).toEqual({ file: "npx wrangler deploy", args: [], shell: true });
   });
 });

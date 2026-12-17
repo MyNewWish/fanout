@@ -9,31 +9,32 @@
 import { Hono } from "hono";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
-import { errorResponse } from "./http/errors";
-import { securityHeaders } from "./http/security-headers";
+import { createErrorResponse } from "./http/errors";
+import { addSecurityHeaders } from "./http/security-headers";
 
 export { AccountObject } from "./scheduler/account-object";
 export { DeliveryObject } from "./scheduler/delivery-object";
 
 const app = new Hono<{ Bindings: Env }>();
 
-app.use(securityHeaders());
+app.use(addSecurityHeaders());
 app.use(async (c, next) => {
   try {
     await ensureMigrated(c.env.DB);
   } catch (error) {
     console.error("migrations failed", error);
-    return errorResponse("internal", "The database isn't ready. Try again in a moment.");
+    return createErrorResponse("internal", "The database isn't ready. Try again in a moment.");
   }
   await next();
 });
 
-app.notFound(() => errorResponse("not_found", "No such route."));
+app.notFound(() => createErrorResponse("not_found", "No such route."));
 app.onError((error) => {
   console.error(error);
-  return errorResponse("internal", "Something went wrong.");
+  return createErrorResponse("internal", "Something went wrong.");
 });
 
+/** The Worker's entry: Cloudflare requires it as the default export. */
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env) {

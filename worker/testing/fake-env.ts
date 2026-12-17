@@ -11,8 +11,8 @@ import type { Env } from "../env";
 /** D1 rejects statements with more bound parameters than this. */
 const D1_PARAM_LIMIT = 100;
 
-interface FakeResult {
-  results: Record<string, unknown>[];
+interface FakeResult<T = Record<string, unknown>> {
+  results: T[];
   success: true;
   meta: { changes: number };
 }
@@ -28,14 +28,12 @@ class FakeStatement {
     return new FakeStatement(this.db, this.sql, params);
   }
 
-  async first<T>(column?: string): Promise<T | null> {
-    const row = this.db.execute(this).results[0];
-    if (!row) return null;
-    return (column ? row[column] : row) as T;
+  async first<T>(): Promise<T | null> {
+    return (this.db.execute(this).results[0] as T | undefined) ?? null;
   }
 
-  async all<T>(): Promise<{ results: T[]; success: true; meta: { changes: number } }> {
-    return this.db.execute(this) as unknown as { results: T[]; success: true; meta: { changes: number } };
+  async all<T>(): Promise<FakeResult<T>> {
+    return this.db.execute(this) as FakeResult<T>;
   }
 
   async run(): Promise<FakeResult> {
@@ -98,7 +96,7 @@ export function createFakeEnv(): Env & { DB: FakeD1 } {
     OAUTH_KV: {} as KVNamespace,
     DELIVERY: {} as DurableObjectNamespace,
     ACCOUNT: {} as DurableObjectNamespace,
-    ASSETS: { fetch: async () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } }) } as unknown as Fetcher,
+    ASSETS: {} as Fetcher,
     ALLOWED_EMAILS: "owner@example.com",
     ENCRYPTION_KEY: "test-encryption-key",
   };
