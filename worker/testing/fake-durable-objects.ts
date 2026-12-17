@@ -28,13 +28,13 @@ export class FakeDurableObjectState {
   }
 }
 
-/** An object with an alarm handler. */
-interface AlarmObject {
-  alarm(): Promise<void>;
+/** A Durable Object, which may handle alarms. */
+interface FakeableObject {
+  alarm?(): void | Promise<void>;
 }
 
 /** A Durable Object namespace whose objects are created on first use. */
-export class FakeDurableObjectNamespace<T extends AlarmObject> {
+export class FakeDurableObjectNamespace<T extends FakeableObject> {
   readonly objects = new Map<string, T>();
   readonly states = new Map<string, FakeDurableObjectState>();
   /** Object names whose calls fail, as an unreachable object would. */
@@ -80,7 +80,7 @@ export class FakeDurableObjectNamespace<T extends AlarmObject> {
       const [name, state] = due;
       setClock?.(state.alarmAt!);
       state.alarmAt = null;
-      await this.objects.get(name)!.alarm();
+      await this.objects.get(name)!.alarm?.();
     }
   }
 }

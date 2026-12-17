@@ -18,6 +18,8 @@ export interface PostingHarness {
   connectBluesky(handle: string): Promise<AccountSummary>;
   readPost(id: string): Promise<PostDetail>;
   countBlueskyCreates(): number;
+  /** Signs in again, for tests that move the clock past a sign-in's 30 days. */
+  signInAgain(): Promise<void>;
 }
 
 /** Builds the world: fetch is stubbed with the fake network until `vi.unstubAllGlobals()`. */
@@ -25,7 +27,8 @@ export async function createPostingHarness(): Promise<PostingHarness> {
   const network = createFakeNetwork();
   vi.stubGlobal("fetch", network.fetch);
   const env = createFakeEnv();
-  const call = await createSignedInCaller(env, network);
+  let signedInCall = await createSignedInCaller(env, network);
+  const call: ApiCaller = (method, path, body, extraHeaders) => signedInCall(method, path, body, extraHeaders);
   const bluesky = answerBluesky(network);
   return {
     env,
@@ -40,6 +43,9 @@ export async function createPostingHarness(): Promise<PostingHarness> {
     },
     async readPost(id) {
       return (await call<PostDetail>("GET", `/api/posts/${id}`)).body;
+    },
+    async signInAgain() {
+      signedInCall = await createSignedInCaller(env, network);
     },
     countBlueskyCreates() {
       return network.requests.filter((r) => `${r.method} ${r.url.origin}${r.url.pathname}` === BLUESKY_CREATE_RECORD).length;

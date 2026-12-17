@@ -8,7 +8,7 @@ import { decryptJson, encryptJson } from "../crypto";
 import type { Env } from "../env";
 import { readBudgetStatuses } from "../budgets/budget-store";
 import { createId } from "../ids";
-import type { ConnectedAccount } from "../provider";
+import type { AnyProvider, ConnectedAccount } from "../provider";
 import { findProvider } from "../providers/registry";
 
 const DAY_MS = 86_400_000;
@@ -77,7 +77,13 @@ export async function readAccountRecord(env: Env, id: AccountId): Promise<Accoun
  * Saves what a connect flow found. An account connected before (same Provider and network id) keeps its
  * id and label and gets the new login; a new one is labelled with its username.
  */
-export async function saveConnectedAccounts(env: Env, providerId: ProviderId, connected: ConnectedAccount[], reconnectAt: Millis | null): Promise<Account[]> {
+/** When the user must connect again: the refresh token's expiry, or the login's own when it can't renew. */
+export function findReconnectAt(provider: AnyProvider, tokens: Tokens): Millis | null {
+  return provider.tokenRefresh?.canRefresh(tokens) ? tokens.refreshExpiresAt : tokens.expiresAt;
+}
+
+export async function saveConnectedAccounts(env: Env, provider: AnyProvider, connected: ConnectedAccount[]): Promise<Account[]> {
+  const providerId = provider.id;
   const now = Date.now();
   const statements = await Promise.all(
     connected.map(async (c) =>
@@ -96,7 +102,7 @@ export async function saveConnectedAccounts(env: Env, providerId: ProviderId, co
         c.username,
         c.displayName,
         c.avatarUrl,
-        reconnectAt,
+        findReconnectAt(provider, c.tokens),
         await encryptJson(env.ENCRYPTION_KEY, c.tokens),
         c.tokens.expiresAt,
         JSON.stringify(c.meta),
@@ -120,9 +126,9 @@ export async function saveConnectedAccounts(env: Env, providerId: ProviderId, co
 }
 
 /** Stores a renewed login. */
-export async function saveAccountTokens(env: Env, id: AccountId, tokens: Tokens): Promise<void> {
-  await env.DB.prepare("UPDATE accounts SET tokens_encrypted = ?, token_expires_at = ? WHERE id = ?")
-    .bind(await encryptJson(env.ENCRYPTION_KEY, tokens), tokens.expiresAt, id)
+export async function saveAccountTokens(env: Env, id: AccountId, tokens: Tokens, reconnectAt: Millis | null): Promise<void> {
+  await env.DB.prepare("UPDATE accounts SET tokens_encrypted = ?, token_expires_at = ?, reconnect_at = ? WHERE id = ?")
+    .bind(await encryptJson(env.ENCRYPTION_KEY, tokens), tokens.expiresAt, reconnectAt, id)
     .run();
 }
 

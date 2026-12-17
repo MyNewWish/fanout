@@ -8,7 +8,8 @@
  */
 import type { AccountId, BudgetCost, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
 import { toWallTime } from "../../shared/wall-time";
-import { markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import type { Env } from "../env";
 import type { StepResult } from "../provider";
@@ -96,12 +97,21 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
 /** Calls the Provider for one Step. Failures to read our own data throw; the Provider's never do. */
 async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number): Promise<StepOutcome> {
   const provider = findProvider(delivery.provider_id);
-  const [post, account] = await Promise.all([findPostRow(env.DB, delivery.post_id as PostId), readAccountRecord(env, delivery.account_id as AccountId)]);
+  const post = await findPostRow(env.DB, delivery.post_id as PostId);
+  let account = await readAccountRecord(env, delivery.account_id as AccountId);
   const target = `${provider?.name ?? delivery.provider_id} · ${account?.label ?? "a disconnected account"}`;
   const fail = (message: string): StepOutcome => ({ result: createErrorResult(message), at: Date.now(), target });
   if (!post) return fail("The post was deleted.");
   if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
   if (!account) return fail("This account was disconnected.");
+  // Renew a login that is about to expire first, through the Account's object so it happens once.
+  if (isRenewalDue(provider, account.tokens, Date.now())) {
+    const renewal = await requestRenewal(env, account.id);
+    if (renewal === "needs_reconnect") {
+      return { result: createErrorResult(`${provider.name} needs you to reconnect this account.`, { needsReconnect: true }), at: Date.now(), target };
+    }
+    if (renewal === "renewed") account = (await readAccountRecord(env, account.id)) ?? account;
+  }
 
   const mediaIds = JSON.parse(post.media_ids) as string[];
   const mediaRows = await listMediaRows(env.DB, mediaIds);
@@ -121,7 +131,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number):
       saveTokens: async (tokens) => {
         account.tokens = tokens;
         try {
-          await saveAccountTokens(env, account.id, tokens);
+          await saveAccountTokens(env, account.id, tokens, findReconnectAt(provider, tokens));
         } catch (error) {
           // Publish with the new login anyway; the next Step renews again if it must.
           console.error(`Couldn't save renewed tokens for account ${account.id}:`, error);

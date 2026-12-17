@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ApiError, PostDetail } from "../../shared/api";
 import type { Media } from "../../shared/domain";
 import worker from "../index";
-import { createSignedInCaller } from "../testing/api-client";
 import { answerBluesky } from "../testing/fake-bluesky";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 
@@ -87,8 +86,8 @@ describe("when some account failed", () => {
     vi.setSystemTime(Date.now() + 2 * DAY_MS);
     await runCron();
     // Sign-ins last 30 days too.
-    const call = await createSignedInCaller(world.env, world.network);
-    const gone = (await call<PostDetail>("GET", `/api/posts/${detail.post.id}`)).body;
+    await world.signInAgain();
+    const gone = await world.readPost(detail.post.id);
 
     expect(kept.post.status).toBe("partial");
     expect(kept.media[0]?.url).not.toBeNull();

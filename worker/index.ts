@@ -17,6 +17,7 @@ import { providerRoutes } from "./api/provider-routes";
 import { settingsRoutes } from "./api/settings-routes";
 import { rearmLostDeliveries } from "./scheduler/run-delivery";
 import { sweepMedia } from "./media/media-cleanup";
+import { keepLoginsAlive } from "./accounts/token-refresh";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
@@ -78,5 +79,6 @@ export default {
     await deleteExpiredSessions(env.DB, now);
     await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
+    await keepLoginsAlive(env, now);
   },
 } satisfies ExportedHandler<Env>;
