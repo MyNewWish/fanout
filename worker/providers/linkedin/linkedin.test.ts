@@ -86,7 +86,7 @@ describe("LinkedIn specifics", () => {
     const first = await runStep(linkedinProvider, ctx, { text: "hi", media: [], options: {}, state: {}, stepNumber: 1 });
     const again = await runStep(linkedinProvider, ctx, { text: "hi", media: [], options: {}, state: {}, stepNumber: 1 });
 
-    expect(first).toMatchObject({ kind: "error", isRetryable: false, message: expect.stringContaining("Check the LinkedIn profile") });
+    expect(first).toMatchObject({ kind: "error", isRetryable: false, message: expect.stringContaining("Check LinkedIn before you retry") });
     expect(again).toMatchObject({ kind: "error", isRetryable: false });
     expect(fakeLinkedIn.posts).toHaveLength(1);
   });

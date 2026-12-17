@@ -206,10 +206,10 @@ async function createPost(ctx: StepContext, body: JsonObject): Promise<string> {
     const response = await ctx.fetch(`${API}/rest/posts`, { method: "POST", headers: createHeaders(ctx.account.tokens.accessToken), body: JSON.stringify(body) });
     const data = await readBody(response);
     // LinkedIn's own failure: the post may exist. A plain error makes runOnce report it as unconfirmed.
-    if (response.status >= 500) throw new Error(`LinkedIn answered ${response.status}`);
+    if (response.status >= 500) throw new Error(`HTTP ${response.status}`);
     if (!response.ok) throw toProviderError(response.status, data, response, "LinkedIn refused the post");
     const urn = response.headers.get("x-restli-id") ?? response.headers.get("x-linkedin-id") ?? (typeof data.id === "string" ? data.id : null);
-    if (!urn) throw new Error("LinkedIn didn't say which post it created");
+    if (!urn) throw new Error("no post id in the answer");
     return urn;
   });
 }

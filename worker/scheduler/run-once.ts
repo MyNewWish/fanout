@@ -24,7 +24,7 @@ export interface GuardedCallStore {
 export function createRunOnce(store: GuardedCallStore, providerName: string): RunOnce {
   return async <T extends JsonValue>(key: string, call: () => Promise<T>): Promise<T> => {
     const unconfirmed = (why: string) =>
-      new ProviderError(`${why}, so it may already be posted. Check the ${providerName} profile before you retry, so it isn't posted twice.`);
+      new ProviderError(`${why}, so it may already be posted. Check ${providerName} before you retry, so it isn't posted twice.`);
     const saved = await store.load(key);
     if (saved?.isFinished) return saved.value as T;
     if (saved) throw unconfirmed(`Fanout stopped while sending this to ${providerName}`);
@@ -39,7 +39,7 @@ export function createRunOnce(store: GuardedCallStore, providerName: string): Ru
         throw error;
       }
       // Anything else (a lost connection) leaves the outcome unknown: final, never sent again by itself.
-      throw unconfirmed(`${providerName} didn't answer (${error instanceof Error ? error.message : String(error)})`);
+      throw unconfirmed(`${providerName} didn't confirm the post (${error instanceof Error ? error.message : String(error)})`);
     }
     await store.save(key, { isFinished: true, value });
     return value;
