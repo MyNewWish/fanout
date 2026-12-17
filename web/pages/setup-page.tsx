@@ -3,7 +3,7 @@
 
 /** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). Its wording matches the README's Configuration table. */
 import { useState } from "react";
-import { CLOUDFLARE_SECRETS_PATH, MIN_ENCRYPTION_KEY_LENGTH, type SetupState } from "../../shared/api";
+import { CLOUDFLARE_SECRETS_PATH, MIN_ENCRYPTION_KEY_LENGTH, type ConfigurationProblemCode, type SetupState } from "../../shared/api";
 import { Footer } from "../components/footer";
 import { Card, Code, CopyField, Logo, Pill } from "../components/ui";
 
@@ -13,22 +13,40 @@ function generateKey(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-/** Offers a freshly generated ENCRYPTION_KEY to copy into the Cloudflare dashboard. */
-function EncryptionKeyCard() {
+/** Problems the step cards below already explain, so "What to fix" doesn't repeat them. */
+const EXPLAINED_BY_STEPS: readonly ConfigurationProblemCode[] = ["allowlist_missing", "encryption_key_missing", "sign_in_app_missing"];
+
+/** Step 1: the two secrets every instance needs, with a freshly generated ENCRYPTION_KEY when one is needed. */
+function RequiredSecretsCard({ needsAllowedEmails, needsEncryptionKey }: { needsAllowedEmails: boolean; needsEncryptionKey: boolean }) {
   const [key] = useState(generateKey);
   return (
     <Card>
-      <h2 className="font-display text-xl font-bold">A strong ENCRYPTION_KEY</h2>
+      <h2 className="font-display text-xl font-bold">Step 1 · Who may sign in, and the encryption key</h2>
       <p className="text-[15px] leading-relaxed">
-        This key was just made in your browser and isn't sent anywhere. Copy it, then in the Cloudflare dashboard, under{" "}
-        <b>{CLOUDFLARE_SECRETS_PATH}</b>, save it as the secret <Code>ENCRYPTION_KEY</Code> and
-        reload this page. It needs at least {MIN_ENCRYPTION_KEY_LENGTH} characters; <Code>npm run generate-key</Code> makes one too.
+        In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add these as secrets (type <b>Secret</b>):
       </p>
-      <CopyField value={key} />
-      <p className="text-muted text-sm leading-relaxed">
-        Keep a copy somewhere safe. The key protects every saved login and Provider App secret: changing it later means reconnecting each
-        Account and saving each Provider App again.
-      </p>
+      <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
+        {needsAllowedEmails ? (
+          <li>
+            <Code>ALLOWED_EMAILS</Code>: the email addresses that may sign in, separated by commas, for example{" "}
+            <Code>you@example.com,friend@example.com</Code>. Use the address your GitHub or Google account has verified.
+          </li>
+        ) : null}
+        {needsEncryptionKey ? (
+          <li className="flex flex-col gap-2">
+            <span>
+              <Code>ENCRYPTION_KEY</Code>: this key, just made in your browser and not sent anywhere. It needs at least{" "}
+              {MIN_ENCRYPTION_KEY_LENGTH} characters; <Code>npm run generate-key</Code> makes one too.
+            </span>
+            <CopyField value={key} />
+            <span className="text-muted text-sm">
+              Keep a copy somewhere safe. The key protects every saved login and Provider App secret: changing it later means reconnecting
+              each Account and saving each Provider App again.
+            </span>
+          </li>
+        ) : null}
+      </ul>
+      <p className="text-muted text-sm leading-relaxed">Saving a secret redeploys your Fanout in a few seconds. Then reload this page.</p>
     </Card>
   );
 }
@@ -36,27 +54,34 @@ function EncryptionKeyCard() {
 /** Shows what is missing and how to create a sign-in app. */
 export function SetupPage({ setup }: { setup: SetupState }) {
   const hasApp = setup.signInProviders.length > 0;
+  const codes = setup.configurationProblems.map((problem) => problem.code);
+  const needsAllowedEmails = codes.includes("allowlist_missing");
+  const needsRequiredSecrets = needsAllowedEmails || setup.needsEncryptionKey;
+  const otherProblems = setup.configurationProblems.filter((problem) => !EXPLAINED_BY_STEPS.includes(problem.code));
   return (
     <div className="flex min-h-screen flex-col">
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-14">
         <Logo />
         <div className="flex flex-col gap-2">
-          <h1 className="font-display text-4xl leading-tight font-bold">Almost there: set up sign-in</h1>
+          <h1 className="font-display text-4xl leading-tight font-bold">Almost there: add your secrets</h1>
           <p className="text-muted text-base leading-relaxed">
-            Your instance is deployed, but nobody can sign in yet. Nothing can be entered on this page: the keys go into Cloudflare, so a
+            Your instance is deployed, but nobody can sign in yet. Nothing can be entered on this page: the secrets go into Cloudflare, so a
             stranger who finds this address can't set it up for you.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Pill tone="ok">✓ Deployed</Pill>
+          <Pill tone={needsRequiredSecrets ? "warn" : "ok"}>{needsRequiredSecrets ? "Allowed emails or key missing" : "✓ Allowed emails and key set"}</Pill>
           <Pill tone={hasApp ? "ok" : "warn"}>{hasApp ? "✓ Sign-in app set" : "Sign-in app missing"}</Pill>
         </div>
 
-        {setup.configurationProblems.length > 0 ? (
+        {needsRequiredSecrets ? <RequiredSecretsCard needsAllowedEmails={needsAllowedEmails} needsEncryptionKey={setup.needsEncryptionKey} /> : null}
+
+        {otherProblems.length > 0 ? (
           <Card>
             <h2 className="font-display text-xl font-bold">What to fix</h2>
             <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
-              {setup.configurationProblems.map((problem) => (
+              {otherProblems.map((problem) => (
                 <li key={`${problem.variable} ${problem.message}`} className="flex flex-col gap-1">
                   <span>
                     <Code>{problem.variable}</Code> {problem.message}
@@ -71,11 +96,9 @@ export function SetupPage({ setup }: { setup: SetupState }) {
           </Card>
         ) : null}
 
-        {setup.needsEncryptionKey ? <EncryptionKeyCard /> : null}
-
         <Card>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="font-display text-xl font-bold">Option A · Sign in with GitHub</h2>
+            <h2 className="font-display text-xl font-bold">Step 2, option A · Sign in with GitHub</h2>
             <span className="text-muted text-[13px]">About 3 minutes</span>
           </div>
           <ol className="flex list-decimal flex-col gap-4 pl-5 text-[15px] leading-relaxed">
@@ -104,7 +127,7 @@ export function SetupPage({ setup }: { setup: SetupState }) {
 
         <Card>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="font-display text-xl font-bold">Option B · Sign in with Google</h2>
+            <h2 className="font-display text-xl font-bold">Step 2, option B · Sign in with Google</h2>
             <span className="text-muted text-[13px]">About 5 minutes</span>
           </div>
           <p className="text-[15px] leading-relaxed">
