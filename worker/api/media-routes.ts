@@ -3,7 +3,6 @@
 
 /** /api/media (signed in) and the public, signed /media links. */
 import { Hono } from "hono";
-import { recordActivity } from "../activity/activity-log";
 import type { MediaId } from "../../shared/domain";
 import { buildActor, recordActivity } from "../activity/activity-log";
 import type { Env } from "../env";

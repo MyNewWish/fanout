@@ -107,12 +107,12 @@ const RECORDED_ROUTES: RecordedRoute[] = [
   recorded("POST /api/posts", nothing, async () => {
     const at = Date.now() + 3_600_000;
     const { body } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye is back", accountIds: [ana.id], schedule: { kind: "at", at } });
-    return { action: "post_create", targetKind: "post", targetId: body.post.id, detail: { mode: "at", at, accountIds: [ana.id] } };
+    return { action: "post_create", targetKind: "post", targetId: body.post.id, detail: { mode: "at", scheduledAt: at, accountIds: [ana.id] } };
   }),
   recorded("PATCH /api/posts/:postId", createDraft, async (draft) => {
     const at = Date.now() + 7_200_000;
     await world.call("PATCH", `/api/posts/${draft.post.id}`, { text: "Rye is back, with seeds", schedule: { kind: "at", at } });
-    return { action: "post_update", targetKind: "post", targetId: draft.post.id, detail: { mode: "at", at } };
+    return { action: "post_update", targetKind: "post", targetId: draft.post.id, detail: { mode: "at", scheduledAt: at } };
   }),
   recorded("DELETE /api/posts/:postId", createDraft, async (draft) => {
     await world.call("DELETE", `/api/posts/${draft.post.id}`);

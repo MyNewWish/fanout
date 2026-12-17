@@ -16,7 +16,7 @@ import { retryDeliveries } from "../scheduler/retry-deliveries";
 
 /** A Schedule for an Activity entry: the mode, and the time when it's scheduled for one. */
 function describeSchedule(schedule: Schedule): JsonObject {
-  return schedule.kind === "at" ? { mode: "at", at: schedule.at } : { mode: schedule.kind };
+  return schedule.kind === "at" ? { mode: "at", scheduledAt: schedule.at } : { mode: schedule.kind };
 }
 
 /** The Deliveries a retry just started: those in the latest manual_retry events, which share one time. */
