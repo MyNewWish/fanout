@@ -3,7 +3,6 @@
 
 import type { SetupState, SignInProvider } from "../../shared/api";
 import { readConfigurationProblems } from "../config/configuration-checks";
-import { isKeyMismatch } from "../config/key-check";
 import type { Env } from "../env";
 
 /** A comma-separated list of emails, trimmed and lower case. */
@@ -34,9 +33,9 @@ export async function readSetupState(env: Env, origin: string): Promise<SetupSta
     isSignInConfigured: blockingProblems.length === 0,
     signInProviders: listSignInProviders(env),
     configurationProblems: blockingProblems,
-    // Any other blocking ENCRYPTION_KEY problem means the key is missing or weak with nothing saved yet,
-    // so a new key loses nothing. On a mismatch the old key must come back instead.
-    needsEncryptionKey: blockingProblems.some((problem) => problem.variable === "ENCRYPTION_KEY" && !isKeyMismatch(problem)),
+    // A blocking missing or weak key means nothing is saved yet, so a new key loses nothing. On a
+    // mismatch the old key must come back instead.
+    needsEncryptionKey: blockingProblems.some((problem) => problem.code === "encryption_key_missing" || problem.code === "encryption_key_weak"),
     callbackUrls: { github: `${origin}/auth/github/callback`, google: `${origin}/auth/google/callback` },
   };
 }

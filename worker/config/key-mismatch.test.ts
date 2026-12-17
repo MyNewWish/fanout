@@ -118,6 +118,24 @@ describe("a changed ENCRYPTION_KEY", () => {
     expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining(OTHER_KEY));
   });
 
+  it("still emails its Notification from the cron, once", async () => {
+    const sent: { subject: string; text?: string }[] = [];
+    world.env.EMAIL = { send: async (message: { subject: string; text?: string }) => (sent.push(message), { messageId: "m" }) } as unknown as SendEmail;
+    world.env.EMAIL_FROM = "alerts@ryeandco.pt";
+    world.env.NOTIFY_EMAILS = "ana@example.com";
+    world.env.ENCRYPTION_KEY = OTHER_KEY;
+    const runCron = () => worker.scheduled({ cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as ScheduledController, world.env);
+
+    await runCron();
+    vi.setSystemTime(Date.now() + 15 * MINUTE_MS);
+    await runCron();
+    vi.setSystemTime(Date.now() + 15 * MINUTE_MS);
+    await runCron();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain("ENCRYPTION_KEY");
+  });
+
   it("clears once the key is restored", async () => {
     world.env.ENCRYPTION_KEY = OTHER_KEY;
     await readSetup();

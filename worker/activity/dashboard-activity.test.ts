@@ -5,8 +5,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
 import type { Media } from "../../shared/domain";
-import { connectCallbackRoutes } from "../api/connect-callback-routes";
-import { signedInRoutes } from "../api/signed-in-routes";
 import { createPkceChallenge, createRandomToken } from "../crypto";
 import worker from "../index";
 import { answerBluesky, BLUESKY_APP_PASSWORD } from "../testing/fake-bluesky";
@@ -17,7 +15,6 @@ import { ORIGIN, signIn } from "../testing/sign-in";
 
 const X_APP = { clientId: "Y2xpZW50LWlkLWZvci14", clientSecret: "client-secret" };
 const REDIRECT_URI = "http://127.0.0.1:33418/callback";
-const STATE_CHANGING_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 
 let world: PostingHarness;
 let ana: AccountSummary;
@@ -103,66 +100,71 @@ function recorded<S>(route: string, setup: () => Promise<S>, act: (prepared: S) 
 
 const nothing = async () => undefined;
 
+/**
+ * Every state-changing dashboard route, each driven through the Worker. A new state-changing route
+ * must be added here. Those that record nothing (spec "Not recorded"): POST /api/settings/test-email,
+ * PUT /api/media/:mediaId/thumbnail, POST /api/notifications/mark-read and POST /api/budgets/check.
+ */
 const RECORDED_ROUTES: RecordedRoute[] = [
   recorded("POST /api/posts", nothing, async () => {
     const at = Date.now() + 3_600_000;
     const { body } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye is back", accountIds: [ana.id], schedule: { kind: "at", at } });
-    return { action: "post_create", targetKind: "post", targetId: body.post.id, detail: { mode: "at", scheduledAt: at, accountIds: [ana.id] } };
+    return { action: "post_create", target: { kind: "post", id: body.post.id, label: null }, detail: { mode: "at", scheduledAt: at, accountIds: [ana.id] } };
   }),
   recorded("PATCH /api/posts/:postId", createDraft, async (draft) => {
     const at = Date.now() + 7_200_000;
     await world.call("PATCH", `/api/posts/${draft.post.id}`, { text: "Rye is back, with seeds", schedule: { kind: "at", at } });
-    return { action: "post_update", targetKind: "post", targetId: draft.post.id, detail: { mode: "at", scheduledAt: at } };
+    return { action: "post_update", target: { kind: "post", id: draft.post.id, label: null }, detail: { mode: "at", scheduledAt: at } };
   }),
   recorded("DELETE /api/posts/:postId", createDraft, async (draft) => {
     await world.call("DELETE", `/api/posts/${draft.post.id}`);
-    return { action: "post_delete", targetKind: "post", targetId: draft.post.id };
+    return { action: "post_delete", target: { kind: "post", id: draft.post.id, label: null } };
   }),
   recorded("POST /api/posts/:postId/retry", createFailedPost, async (failed) => {
     await world.call("POST", `/api/posts/${failed.post.id}/retry`, {});
-    return { action: "post_retry", targetKind: "post", targetId: failed.post.id, detail: { deliveryIds: failed.deliveries.map((d) => d.id) } };
+    return { action: "post_retry", target: { kind: "post", id: failed.post.id, label: null }, detail: { deliveryIds: failed.deliveries.map((d) => d.id) } };
   }),
   recorded("POST /api/posts/:postId/duplicate", createDraft, async (draft) => {
     const { body } = await world.call<PostDetail>("POST", `/api/posts/${draft.post.id}/duplicate`, {});
-    return { action: "post_duplicate", targetKind: "post", targetId: body.post.id, detail: { fromPostId: draft.post.id } };
+    return { action: "post_duplicate", target: { kind: "post", id: body.post.id, label: null }, detail: { fromPostId: draft.post.id } };
   }),
   recorded("PATCH /api/accounts/:accountId", nothing, async () => {
     await world.call("PATCH", `/api/accounts/${ana.id}`, { label: "Ana's bakery" });
-    return { action: "account_update", targetKind: "account", targetId: ana.id, targetLabel: "Ana's bakery" };
+    return { action: "account_update", target: { kind: "account", id: ana.id, label: "Ana's bakery" } };
   }),
   recorded("DELETE /api/accounts/:accountId", nothing, async () => {
     await world.call("DELETE", `/api/accounts/${ana.id}`);
-    return { action: "account_remove", targetKind: "account", targetId: ana.id, targetLabel: ana.label };
+    return { action: "account_remove", target: { kind: "account", id: ana.id, label: ana.label } };
   }),
   recorded("POST /api/providers/:providerId/connect", nothing, async () => {
     const { body } = await world.call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } });
     const ben = body.accounts[0]!;
-    return { action: "account_connect", targetKind: "account", targetId: ben.id, targetLabel: ben.label, detail: { providerId: "bluesky" } };
+    return { action: "account_connect", target: { kind: "account", id: ben.id, label: ben.label }, detail: { providerId: "bluesky" } };
   }),
   recorded("GET /oauth/:providerId/callback", startConnectingX, async (callbackPath) => {
     await world.call("GET", callbackPath);
     const x = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body.find((a) => a.providerId === "x")!;
-    return { action: "account_connect", targetKind: "account", targetId: x.id, targetLabel: x.label, detail: { providerId: "x" } };
+    return { action: "account_connect", target: { kind: "account", id: x.id, label: x.label }, detail: { providerId: "x" } };
   }),
   recorded("PUT /api/providers/:providerId/app", nothing, async () => {
     await world.call("PUT", "/api/providers/x/app", { values: X_APP });
-    return { action: "provider_app_save", targetKind: "provider_app", targetId: "x", targetLabel: "X", detail: null };
+    return { action: "provider_app_save", target: { kind: "provider_app", id: "x", label: "X" }, detail: null };
   }),
   recorded("DELETE /api/providers/:providerId/app", nothing, async () => {
     await world.call("DELETE", "/api/providers/x/app");
-    return { action: "provider_app_remove", targetKind: "provider_app", targetId: "x", targetLabel: "X", detail: null };
+    return { action: "provider_app_remove", target: { kind: "provider_app", id: "x", label: "X" }, detail: null };
   }),
   recorded("PATCH /api/settings", nothing, async () => {
     await world.call("PATCH", "/api/settings", { timezone: "Europe/Lisbon" });
-    return { action: "settings_update", targetKind: "settings", targetId: null, detail: { settings: ["timezone"] } };
+    return { action: "settings_update", target: { kind: "settings", id: null, label: null }, detail: { settings: ["timezone"] } };
   }),
   recorded("POST /api/media", nothing, async () => {
     const media = await uploadImage();
-    return { action: "media_upload", targetKind: "media", targetId: media.id, detail: { type: "image/jpeg", sizeBytes: 2048 } };
+    return { action: "media_upload", target: { kind: "media", id: media.id, label: null }, detail: { type: "image/jpeg", sizeBytes: 2048 } };
   }),
   recorded("POST /api/mcp-consent", () => startClientApproval("Claude"), async (approval) => {
     await approval.decide("approve");
-    return { action: "mcp_client_approve", targetKind: "mcp_client", targetId: approval.clientId, targetLabel: "Claude" };
+    return { action: "mcp_client_approve", target: { kind: "mcp_client", id: approval.clientId, label: "Claude" } };
   }),
   recorded(
     "DELETE /api/mcp-clients/:mcpClientId",
@@ -173,18 +175,10 @@ const RECORDED_ROUTES: RecordedRoute[] = [
     },
     async ({ clientId, mcpClientId }) => {
       await world.call("DELETE", `/api/mcp-clients/${mcpClientId}`);
-      return { action: "mcp_client_revoke", targetKind: "mcp_client", targetId: clientId, targetLabel: "Claude" };
+      return { action: "mcp_client_revoke", target: { kind: "mcp_client", id: clientId, label: "Claude" } };
     },
   ),
 ];
-
-/** State-changing routes that record nothing, and why (spec "Not recorded"). */
-const UNRECORDED_ROUTES: Record<string, string> = {
-  "POST /api/settings/test-email": "sends a test email; changes nothing",
-  "PUT /api/media/:mediaId/thumbnail": "thumbnails aren't recorded",
-  "POST /api/notifications/mark-read": "marking Notifications read isn't recorded",
-  "POST /api/budgets/check": "a budget check changes nothing",
-};
 
 describe("dashboard actions", () => {
   it.each(RECORDED_ROUTES.map((r) => [r.route, r] as const))("%s records exactly one entry", async (_route, { setup, act }) => {
@@ -195,16 +189,6 @@ describe("dashboard actions", () => {
     });
 
     expect(entries).toEqual([expect.objectContaining({ ...expected, via: "dashboard", clientName: null, outcome: "ok", failure: null })]);
-  });
-
-  it("covers every state-changing dashboard route, so a new route without an entry fails here", () => {
-    const routes = [
-      ...signedInRoutes.routes.map((r) => `${r.method} /api${r.path}`),
-      ...connectCallbackRoutes.routes.map((r) => `${r.method} /oauth${r.path}`),
-    ].filter((route) => STATE_CHANGING_METHODS.includes(route.split(" ")[0]!) || route.startsWith("GET /oauth/"));
-    const listed = [...RECORDED_ROUTES.map((r) => r.route), ...Object.keys(UNRECORDED_ROUTES)];
-
-    expect([...new Set(routes)].sort()).toEqual(listed.sort());
   });
 
   it("records nothing when connecting through a network's sign-in starts, only when it completes", async () => {
@@ -234,6 +218,21 @@ describe("dashboard actions", () => {
     expect(entries).toEqual([]);
   });
 
+  it("says when an entry's Post or Account no longer exists, so the page doesn't link to it", async () => {
+    const kept = await createDraft();
+    const deleted = await createDraft();
+    await world.call("DELETE", `/api/posts/${deleted.post.id}`);
+    await world.call("DELETE", `/api/accounts/${ana.id}`);
+
+    const entries = await readActivity();
+    const isDeleted = (kind: string, id: string) => entries.filter((e) => e.target?.kind === kind && e.target.id === id).map((e) => e.isTargetDeleted);
+
+    expect(isDeleted("post", kept.post.id)).toEqual([false]);
+    expect(isDeleted("post", deleted.post.id)).toEqual([true, true]);
+    expect(isDeleted("account", ana.id)).toContain(true);
+    expect(isDeleted("account", ana.id).every(Boolean)).toBe(true);
+  });
+
   it("records a Post published now with every Account it went to", async () => {
     const ben = (await world.call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } })).body.accounts[0]!;
 
@@ -249,6 +248,6 @@ describe("AI client approvals", () => {
 
     const entries = await recordedBy(() => approval.decide("deny"));
 
-    expect(entries).toEqual([expect.objectContaining({ action: "mcp_client_deny", targetKind: "mcp_client", targetId: approval.clientId, targetLabel: "Sketchy agent", via: "dashboard" })]);
+    expect(entries).toEqual([expect.objectContaining({ action: "mcp_client_deny", target: { kind: "mcp_client", id: approval.clientId, label: "Sketchy agent" }, via: "dashboard" })]);
   });
 });

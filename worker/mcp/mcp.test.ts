@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
 import { createPkceChallenge, createRandomToken } from "../crypto";
 import worker from "../index";
+import { answerBluesky } from "../testing/fake-bluesky";
 import { createFakeContext } from "../testing/fake-env";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 import { ORIGIN, signIn } from "../testing/sign-in";
@@ -258,12 +259,34 @@ describe("Activity", () => {
         via: "mcp",
         clientId,
         clientName: "Claude",
-        targetKind: "post",
-        targetId: (created.value as PostDetail).post.id,
+        target: { kind: "post", id: (created.value as PostDetail).post.id, label: null },
         detail: { mode: "draft", accountIds: [account.id] },
         outcome: "ok",
       }),
     ]);
+  });
+
+  it("records a replayed create_post with the same idempotency key once", async () => {
+    const client = await connectMcp((await authorizeClient()).accessToken);
+    const input = { text: "Rye", accountIds: [account.id], schedule: { kind: "draft" }, idempotencyKey: "rye-1" };
+
+    const first = await callTool<PostDetail>(client, "create_post", input);
+    const replay = await callTool<PostDetail>(client, "create_post", input);
+
+    expect((replay.value as PostDetail).post.id).toBe((first.value as PostDetail).post.id);
+    expect((await readMcpActivity()).map((e) => e.action)).toEqual(["post_create"]);
+  });
+
+  it("records a retry with the retried Delivery ids, as the dashboard does", async () => {
+    answerBluesky(world.network, { onCreate: () => Response.json({ error: "InvalidRequest", message: "Record is invalid" }, { status: 400 }) });
+    const { body: failed } = await world.call<PostDetail>("POST", "/api/posts", { text: "Rye", accountIds: [account.id], schedule: { kind: "now" } });
+    await world.env.DELIVERY.runAlarms({ until: Date.now() + 60_000 });
+    answerBluesky(world.network);
+    const client = await connectMcp((await authorizeClient()).accessToken);
+
+    await callTool(client, "retry_delivery", { postId: failed.post.id });
+
+    expect(await readMcpActivity()).toEqual([expect.objectContaining({ action: "post_retry", detail: { deliveryIds: failed.deliveries.map((d) => d.id) } })]);
   });
 
   it("records nothing for read-only tools", async () => {
@@ -284,8 +307,8 @@ describe("Activity", () => {
     const missing = await callTool(client, "delete_post", { postId: "post_gone" });
 
     expect(await readMcpActivity()).toEqual([
-      expect.objectContaining({ action: "post_create", clientName: "Cursor", targetId: null, detail: { mode: "now", accountIds: [account.id] }, outcome: "failed", failure: refused.value }),
-      expect.objectContaining({ action: "post_delete", targetId: "post_gone", outcome: "failed", failure: missing.value }),
+      expect.objectContaining({ action: "post_create", clientName: "Cursor", target: { kind: "post", id: null, label: null }, detail: { mode: "now", accountIds: [account.id] }, outcome: "failed", failure: refused.value }),
+      expect.objectContaining({ action: "post_delete", target: { kind: "post", id: "post_gone", label: null }, outcome: "failed", failure: missing.value }),
     ]);
     expect(refused.value).toContain("300");
   });
@@ -360,7 +383,7 @@ describe("Activity", () => {
       const targetId = await STATE_CHANGING_CALLS[name]!.call(client);
       const added = (await readMcpActivity()).slice(before);
 
-      expect(added, name).toEqual([expect.objectContaining({ action: STATE_CHANGING_CALLS[name]!.action, targetId, via: "mcp", clientId, clientName: "Claude" })]);
+      expect(added, name).toEqual([expect.objectContaining({ action: STATE_CHANGING_CALLS[name]!.action, target: expect.objectContaining({ id: targetId }), via: "mcp", clientId, clientName: "Claude" })]);
     }
   });
 
@@ -372,7 +395,7 @@ describe("Activity", () => {
 
     expect(response.status).toBe(200);
     expect(await readMcpActivity()).toEqual([
-      expect.objectContaining({ action: "media_upload", via: "mcp", clientId, clientName: "Claude", targetKind: "media", targetId: mediaId, detail: { type: "image/png", sizeBytes: 2048 }, ip: "198.51.100.4", outcome: "ok" }),
+      expect.objectContaining({ action: "media_upload", via: "mcp", clientId, clientName: "Claude", target: { kind: "media", id: mediaId, label: null }, detail: { type: "image/png", sizeBytes: 2048 }, ip: "198.51.100.4", outcome: "ok" }),
     ]);
   });
 

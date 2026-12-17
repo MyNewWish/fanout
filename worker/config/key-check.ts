@@ -6,7 +6,8 @@
  * whether the key still matches the saved data. A mismatch raises one Notification until the key
  * matches again. The HMAC reveals nothing about the key.
  */
-import type { ConfigurationProblem } from "../../shared/api";
+import { CLOUDFLARE_SECRETS_PATH, type ConfigurationProblem } from "../../shared/api";
+import { findEncryptedSample } from "../accounts/encrypted-sample";
 import { decryptJson, signText } from "../crypto";
 import type { Env } from "../env";
 import { raiseNotification } from "../notifications/notification-store";
@@ -17,21 +18,21 @@ const KEY_CHECK_TEXT = "fanout encryption key check";
 const KEY_CHECK_SETTING = "encryption_key_check";
 const NOTIFIED_SETTING = "encryption_key_mismatch_notified";
 
-const MESSAGE = "ENCRYPTION_KEY doesn't match the key your saved logins and Provider App secrets were encrypted with, so Fanout can't read them.";
-const FIX =
-  "If it was changed by mistake, put the previous ENCRYPTION_KEY back (Cloudflare dashboard › Workers & Pages › fanout › Settings › Variables and Secrets) and everything works again. " +
+const KEY_MISMATCH_MESSAGE = "ENCRYPTION_KEY doesn't match the key your saved logins and Provider App secrets were encrypted with, so Fanout can't read them.";
+const KEY_MISMATCH_FIX =
+  `If it was changed by mistake, put the previous ENCRYPTION_KEY back (Cloudflare dashboard › ${CLOUDFLARE_SECRETS_PATH}) and everything works again. ` +
   "To start over with the new key instead, open Storage & Databases › D1 › fanout › Console, run `DELETE FROM provider_apps; DELETE FROM accounts;`, then save each Provider App and connect each Account again.";
 
 /** Saved data can't be decrypted with the current ENCRYPTION_KEY. */
 export class KeyMismatchError extends Error {
   constructor() {
-    super(`${MESSAGE} ${FIX}`);
+    super(`${KEY_MISMATCH_MESSAGE} ${KEY_MISMATCH_FIX}`);
   }
 }
 
 /** Whether a configuration problem is the key mismatch. */
 export function isKeyMismatch(problem: ConfigurationProblem): boolean {
-  return problem.variable === "ENCRYPTION_KEY" && problem.message === MESSAGE;
+  return problem.code === "key_mismatch";
 }
 
 /** Decrypts saved data; a failure is reported as a key mismatch (with its one Notification), not a bare OperationError. */
@@ -51,20 +52,13 @@ async function notifyKeyMismatch(env: Env): Promise<void> {
   if (!claim.meta.changes) return;
   await raiseNotification(env.DB, {
     kind: "key_mismatch",
-    message: MESSAGE,
-    suggestion: FIX,
+    message: KEY_MISMATCH_MESSAGE,
+    suggestion: KEY_MISMATCH_FIX,
     postId: null,
     deliveryId: null,
     accountId: null,
     at: now,
   }).run();
-}
-
-/** One saved encrypted value, or null when nothing is saved yet. */
-function findSavedSample(db: D1Database): Promise<{ data: string } | null> {
-  return db
-    .prepare("SELECT tokens_encrypted AS data FROM accounts UNION ALL SELECT values_encrypted AS data FROM provider_apps LIMIT 1")
-    .first<{ data: string }>();
 }
 
 async function storeKeyCheck(db: D1Database, check: string): Promise<void> {
@@ -90,21 +84,21 @@ export async function checkKeyMatch(env: Env): Promise<ConfigurationProblem[]> {
     if (wasNotified) await storeKeyCheck(env.DB, current);
     return [];
   }
-  const sample = await findSavedSample(env.DB);
+  const sample = await findEncryptedSample(env.DB);
   if (!sample) {
     if (stored !== undefined) await storeKeyCheck(env.DB, current);
     return [];
   }
   if (stored === undefined) {
-    const decrypts = await decryptJson(env.ENCRYPTION_KEY, sample.data).then(
+    const canDecrypt = await decryptJson(env.ENCRYPTION_KEY, sample).then(
       () => true,
       () => false,
     );
-    if (decrypts) {
+    if (canDecrypt) {
       await storeKeyCheck(env.DB, current);
       return [];
     }
   }
   await notifyKeyMismatch(env);
-  return [{ variable: "ENCRYPTION_KEY", severity: "blocking", message: MESSAGE, fix: FIX }];
+  return [{ code: "key_mismatch", variable: "ENCRYPTION_KEY", severity: "blocking", message: KEY_MISMATCH_MESSAGE, fix: KEY_MISMATCH_FIX }];
 }

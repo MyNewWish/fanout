@@ -3,16 +3,14 @@
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { ActivityEntry, Bootstrap } from "../../shared/api";
+import { SIGN_IN_APPS, SIGN_IN_PROVIDERS, type ActivityEntry } from "../../shared/api";
 import { callApi, useApi } from "../api";
 import { buttonClass, Card, Notice, PageTitle, Pill } from "../components/ui";
 import { formatWhen } from "../format";
 import { useBootstrap } from "../session";
 
-const SIGN_IN_PROVIDER_NAMES: Record<string, string> = { github: "GitHub", google: "Google" };
-
 /** Counts a list in a detail field, e.g. "3 accounts". */
-function countOf(value: unknown, unit: string): string {
+function describeCount(value: unknown, unit: string): string {
   const count = Array.isArray(value) ? value.length : 0;
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
@@ -20,8 +18,9 @@ function countOf(value: unknown, unit: string): string {
 /** A plain sentence for an entry, e.g. "Scheduled a Post for 3 accounts". */
 function describeEntry(entry: ActivityEntry): string {
   const detail = entry.detail ?? {};
-  const label = entry.targetLabel ? ` ${entry.targetLabel}` : "";
-  const via = typeof detail.signInProvider === "string" ? (SIGN_IN_PROVIDER_NAMES[detail.signInProvider] ?? detail.signInProvider) : "";
+  const label = entry.target?.label ? ` ${entry.target.label}` : "";
+  const signInProvider = SIGN_IN_PROVIDERS.find((provider) => provider === detail.signInProvider);
+  const via = signInProvider ? SIGN_IN_APPS[signInProvider].name : typeof detail.signInProvider === "string" ? detail.signInProvider : "";
   switch (entry.action) {
     case "sign_in":
       return `Signed in with ${via}`;
@@ -30,7 +29,7 @@ function describeEntry(entry: ActivityEntry): string {
     case "sign_out":
       return "Signed out";
     case "post_create": {
-      const accounts = countOf(detail.accountIds, "account");
+      const accounts = describeCount(detail.accountIds, "account");
       if (detail.mode === "draft") return `Saved a draft Post for ${accounts}`;
       if (detail.mode === "now") return `Published a Post to ${accounts}`;
       return `Scheduled a Post for ${accounts}`;
@@ -67,15 +66,15 @@ function describeEntry(entry: ActivityEntry): string {
 }
 
 /** Where the entry's target can be opened, while it still exists. */
-function findTargetPath(entry: ActivityEntry, bootstrap: Bootstrap): string | null {
-  if (!entry.targetId) return null;
-  switch (entry.targetKind) {
+function findTargetPath(entry: ActivityEntry): string | null {
+  if (!entry.target?.id || entry.isTargetDeleted) return null;
+  switch (entry.target.kind) {
     case "post":
-      return entry.action === "post_delete" ? null : `/posts/${entry.targetId}`;
+      return `/posts/${entry.target.id}`;
     case "account":
-      return bootstrap.accounts.some((a) => a.id === entry.targetId) ? "/accounts" : null;
+      return "/accounts";
     case "provider_app":
-      return `/providers/${entry.targetId}`;
+      return `/providers/${entry.target.id}`;
     default:
       return null;
   }
@@ -89,23 +88,23 @@ function shortenUserAgent(userAgent: string): string {
 /** The signed-in user's own Activity, newest first. */
 export function ActivityPage() {
   const { bootstrap } = useBootstrap();
-  const first = useApi("GET /api/activity", {});
-  const [older, setOlder] = useState<ActivityEntry[]>([]);
+  const firstPage = useApi("GET /api/activity", {});
+  const [olderEntries, setOlderEntries] = useState<ActivityEntry[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 
   useEffect(() => {
-    setOlder([]);
-    setNextCursor(first.data?.nextCursor ?? null);
-  }, [first.data]);
+    setOlderEntries([]);
+    setNextCursor(firstPage.data?.nextCursor ?? null);
+  }, [firstPage.data]);
 
   async function loadOlder() {
     if (!nextCursor) return;
     setIsLoadingOlder(true);
     try {
       const page = await callApi("GET /api/activity", { query: { cursor: nextCursor } });
-      setOlder((items) => [...items, ...page.items]);
+      setOlderEntries((items) => [...items, ...page.items]);
       setNextCursor(page.nextCursor);
       setLoadError(null);
     } catch {
@@ -115,21 +114,21 @@ export function ActivityPage() {
     }
   }
 
-  const items = [...(first.data?.items ?? []), ...older];
+  const items = [...(firstPage.data?.items ?? []), ...olderEntries];
   const timezone = bootstrap.settings.timezone;
 
   return (
     <div className="mx-auto flex max-w-[1160px] flex-col gap-6 px-6 pt-8 pb-14">
       <PageTitle title="Activity" lead="What you, and the AI clients you approved, did in Fanout. Only you can see your entries. They're kept for 90 days." />
-      {first.error || loadError ? (
+      {firstPage.error || loadError ? (
         <Notice tone="bad" role="alert">
-          {first.error?.message ?? loadError}
+          {firstPage.error?.message ?? loadError}
         </Notice>
       ) : null}
       <Card>
-        {first.data && items.length === 0 ? <p className="text-muted m-0 text-sm">Nothing has been recorded yet. Entries are kept for 90 days.</p> : null}
+        {firstPage.data && items.length === 0 ? <p className="text-muted m-0 text-sm">Nothing has been recorded yet. Entries are kept for 90 days.</p> : null}
         {items.map((entry) => {
-          const path = findTargetPath(entry, bootstrap);
+          const path = findTargetPath(entry);
           const isFlagged = entry.outcome === "failed" || entry.action === "sign_in_refused";
           return (
             <div key={entry.id} className="border-line flex flex-wrap items-start gap-x-4 gap-y-2 border-t py-3.5 first:border-t-0 first:pt-0">

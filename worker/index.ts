@@ -7,16 +7,23 @@
  * before the Worker runs, with the same security headers (see web's `_headers`).
  */
 import { Hono } from "hono";
-import { deleteOldActivity } from "./activity/activity-log";
+import { attachActor, deleteOldActivity } from "./activity/activity-log";
+import { accountRoutes } from "./api/account-routes";
+import { activityRoutes } from "./api/activity-routes";
+import { budgetRoutes } from "./api/budget-routes";
 import { connectCallbackRoutes } from "./api/connect-callback-routes";
-import { mediaLinkRoutes } from "./api/media-routes";
-import { signedInRoutes } from "./api/signed-in-routes";
+import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
+import { notificationRoutes } from "./api/notification-routes";
+import { buildBootstrap } from "./api/bootstrap";
+import { postRoutes } from "./api/post-routes";
+import { providerRoutes } from "./api/provider-routes";
+import { settingsRoutes } from "./api/settings-routes";
 import { rearmLostDeliveries } from "./scheduler/run-delivery";
 import { sweepMedia } from "./media/media-cleanup";
 import { keepLoginsAlive } from "./accounts/token-refresh";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
-import { deleteExpiredSessions } from "./auth/sessions";
+import { deleteExpiredSessions, requireSession } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { isKeyMismatch, KeyMismatchError } from "./config/key-check";
 import { ensureMigrated } from "./db/migrate";
@@ -25,7 +32,7 @@ import type { AppEnv } from "./http/app-env";
 import { createErrorResponse } from "./http/errors";
 import { requireSameOrigin } from "./http/same-origin";
 import { addSecurityHeaders } from "./http/security-headers";
-import { authorizeRoutes } from "./mcp/authorize-routes";
+import { authorizeRoutes, mcpClientRoutes } from "./mcp/authorize-routes";
 import { mcpApiHandler } from "./mcp/mcp-handler";
 import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
 import { createEmailNotifier } from "./notifications/email-notifier";
@@ -60,8 +67,22 @@ app.route("/", authorizeRoutes);
 
 app.use("/api/*", requireSameOrigin());
 app.route("/api", publicRoutes);
-// Every other /api route needs a signed-in user.
-app.route("/api", signedInRoutes);
+
+/** Every route below needs a signed-in user, and records Activity under that user. */
+const signedIn = new Hono<AppEnv>();
+signedIn.use(requireSession());
+signedIn.use(attachActor());
+signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
+signedIn.route("/providers", providerRoutes);
+signedIn.route("/accounts", accountRoutes);
+signedIn.route("/posts", postRoutes);
+signedIn.route("/settings", settingsRoutes);
+signedIn.route("/media", mediaApiRoutes);
+signedIn.route("/notifications", notificationRoutes);
+signedIn.route("/budgets", budgetRoutes);
+signedIn.route("/activity", activityRoutes);
+signedIn.route("/", mcpClientRoutes);
+app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));
 app.onError((error) => {
@@ -83,15 +104,17 @@ export default {
     if (env.DB) await ensureMigrated(env.DB);
     const problems = await checkConfiguration(env);
     logConfigurationProblems(problems, { isEveryRun: true });
-    // Without D1, or with a key that can't read saved logins, there's nothing useful to run.
-    if (problems.some((problem) => problem.variable === "DB" || isKeyMismatch(problem))) return;
+    if (problems.some((problem) => problem.variable === "DB")) return;
+    // With a key that can't read saved logins, only the steps that decrypt are skipped: the mismatch
+    // Notification must still be emailed.
+    const canDecrypt = !problems.some(isKeyMismatch);
     const now = Date.now();
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);
     await deleteOldActivity(env.DB, now);
-    await rearmLostDeliveries(env, now);
+    if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
-    await keepLoginsAlive(env, now);
+    if (canDecrypt) await keepLoginsAlive(env, now);
     // Last, so alerts raised by this run's renewals are counted.
     await sendNotificationEmails(env, createEmailNotifier(env), now);
   },

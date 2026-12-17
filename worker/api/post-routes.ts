@@ -3,9 +3,10 @@
 
 /** /api/posts: compose, list, read and delete Posts. */
 import { Hono } from "hono";
+import { describeScheduleDetail, findRetriedDeliveryIds } from "../activity/activity-detail";
 import { recordActivity } from "../activity/activity-log";
-import type { PostDetail, PostInput } from "../../shared/api";
-import { POST_STATUSES, type AccountId, type DeliveryId, type JsonObject, type PostId, type PostStatus, type Schedule } from "../../shared/domain";
+import type { PostInput } from "../../shared/api";
+import { POST_STATUSES, type AccountId, type DeliveryId, type PostId, type PostStatus } from "../../shared/domain";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
@@ -13,18 +14,6 @@ import { createPost, duplicatePost, PostRejectedError, updatePost } from "../pos
 import { deletePost } from "../posts/delete-post";
 import { listPostSummaries, readPostDetail } from "../posts/post-store";
 import { retryDeliveries } from "../scheduler/retry-deliveries";
-
-/** A Schedule for an Activity entry: the mode, and the time when it's scheduled for one. */
-function describeSchedule(schedule: Schedule): JsonObject {
-  return schedule.kind === "at" ? { mode: "at", scheduledAt: schedule.at } : { mode: schedule.kind };
-}
-
-/** The Deliveries a retry just started: those in the latest manual_retry events, which share one time. */
-function findRetriedIds(detail: PostDetail): DeliveryId[] {
-  const retries = detail.events.filter((e) => e.type === "manual_retry" && e.deliveryId !== null);
-  const lastAt = Math.max(...retries.map((e) => e.createdAt));
-  return retries.filter((e) => e.createdAt === lastAt).map((e) => e.deliveryId!);
-}
 
 /** The /api/posts routes; signed in. */
 export const postRoutes = new Hono<AppEnv>();
@@ -57,7 +46,7 @@ postRoutes.post("/", async (c) => {
     await recordActivity(c.env.DB, c.get("actor"), {
       action: "post_create",
       target: { kind: "post", id: detail.post.id },
-      detail: { ...describeSchedule(input.schedule), accountIds: input.accountIds },
+      detail: { ...describeScheduleDetail(input.schedule), accountIds: input.accountIds },
     });
     return c.json(detail);
   } catch (error) {
@@ -81,7 +70,7 @@ postRoutes.patch("/:postId", async (c) => {
       action: "post_update",
       target: { kind: "post", id: detail.post.id },
       // A changed schedule is worth seeing later: who moved this Post's time.
-      ...(patch.schedule ? { detail: describeSchedule(patch.schedule) } : {}),
+      ...(patch.schedule ? { detail: describeScheduleDetail(patch.schedule) } : {}),
     });
     return c.json(detail);
   } catch (error) {
@@ -95,7 +84,7 @@ postRoutes.post("/:postId/retry", async (c) => {
   const deliveryIds = Array.isArray(body?.deliveryIds) ? (body.deliveryIds.filter((id) => typeof id === "string") as DeliveryId[]) : undefined;
   try {
     const detail = await retryDeliveries(c.env, c.req.param("postId") as PostId, deliveryIds, new URL(c.req.url).origin);
-    await recordActivity(c.env.DB, c.get("actor"), { action: "post_retry", target: { kind: "post", id: detail.post.id }, detail: { deliveryIds: findRetriedIds(detail) } });
+    await recordActivity(c.env.DB, c.get("actor"), { action: "post_retry", target: { kind: "post", id: detail.post.id }, detail: { deliveryIds: findRetriedDeliveryIds(detail) } });
     return c.json(detail);
   } catch (error) {
     if (error instanceof PostRejectedError) return createErrorResponse(error.code, error.message, error.field);
