@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/** Accounts in D1. Logins are stored encrypted; nothing here leaves the Worker except AccountSummary. */
+import type { AccountSummary } from "../../shared/api";
+import type { Account, AccountId, AccountRecord, JsonObject, Millis, ProviderId, Tokens } from "../../shared/domain";
+import { decryptJson, encryptJson } from "../crypto";
+import type { Env } from "../env";
+import { createId } from "../ids";
+import type { ConnectedAccount } from "../provider";
+
+const DAY_MS = 86_400_000;
+
+interface AccountRow {
+  id: string;
+  provider_id: string;
+  platform_user_id: string;
+  label: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  status: Account["status"];
+  reconnect_at: number | null;
+  tokens_encrypted: string;
+  meta: string;
+  created_at: number;
+}
+
+function toAccount(row: AccountRow): Account {
+  return {
+    id: row.id as AccountId,
+    providerId: row.provider_id,
+    platformUserId: row.platform_user_id,
+    label: row.label,
+    username: row.username,
+    displayName: row.display_name,
+    avatarUrl: row.avatar_url,
+    status: row.status,
+    reconnectAt: row.reconnect_at,
+    createdAt: row.created_at,
+  };
+}
+
+/** An Account as the dashboard sees it. Budgets are filled in by the Budget module from ticket 11. */
+export function toAccountSummary(account: Account, now: Millis): AccountSummary {
+  const reconnectInDays = account.reconnectAt === null ? null : Math.max(0, Math.ceil((account.reconnectAt - now) / DAY_MS));
+  return { ...account, reconnectInDays, budgets: [] };
+}
+
+/** Every Account, oldest first. */
+export async function listAccounts(db: D1Database): Promise<Account[]> {
+  const { results } = await db.prepare("SELECT * FROM accounts ORDER BY created_at, id").all<AccountRow>();
+  return results.map(toAccount);
+}
+
+/** One Account, or null. */
+export async function findAccount(db: D1Database, id: AccountId): Promise<Account | null> {
+  const row = await db.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first<AccountRow>();
+  return row ? toAccount(row) : null;
+}
+
+/** One Account with its decrypted login, for the scheduler and Providers only. */
+export async function readAccountRecord(env: Env, id: AccountId): Promise<AccountRecord | null> {
+  const row = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(id).first<AccountRow>();
+  if (!row) return null;
+  return { ...toAccount(row), tokens: await decryptJson<Tokens>(env.ENCRYPTION_KEY, row.tokens_encrypted), meta: JSON.parse(row.meta) as JsonObject };
+}
+
+/**
+ * Saves what a connect flow found. An account connected before (same Provider and network id) keeps its
+ * id and label and gets the new login; a new one is labelled with its username.
+ */
+export async function saveConnectedAccounts(env: Env, providerId: ProviderId, connected: ConnectedAccount[], reconnectAt: Millis | null): Promise<Account[]> {
+  const now = Date.now();
+  const statements = await Promise.all(
+    connected.map(async (c) =>
+      env.DB.prepare(
+        `INSERT INTO accounts (id, provider_id, platform_user_id, label, username, display_name, avatar_url, status, reconnect_at, tokens_encrypted, token_expires_at, meta, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+         ON CONFLICT (provider_id, platform_user_id) DO UPDATE SET
+           username = excluded.username, display_name = excluded.display_name, avatar_url = excluded.avatar_url,
+           status = 'active', reconnect_at = excluded.reconnect_at, tokens_encrypted = excluded.tokens_encrypted,
+           token_expires_at = excluded.token_expires_at, meta = excluded.meta`,
+      ).bind(
+        createId("acc"),
+        providerId,
+        c.platformUserId,
+        c.username ?? c.displayName ?? c.platformUserId,
+        c.username,
+        c.displayName,
+        c.avatarUrl,
+        reconnectAt,
+        await encryptJson(env.ENCRYPTION_KEY, c.tokens),
+        c.tokens.expiresAt,
+        JSON.stringify(c.meta),
+        now,
+      ),
+    ),
+  );
+  await env.DB.batch(statements);
+  const ids = connected.map((c) => c.platformUserId);
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM accounts WHERE provider_id = ? AND platform_user_id IN (${ids.map(() => "?").join(", ")}) ORDER BY created_at, id`,
+  )
+    .bind(providerId, ...ids)
+    .all<AccountRow>();
+  return results.map(toAccount);
+}
+
+/** Stores a renewed login. */
+export async function saveAccountTokens(env: Env, id: AccountId, tokens: Tokens): Promise<void> {
+  await env.DB.prepare("UPDATE accounts SET tokens_encrypted = ?, token_expires_at = ? WHERE id = ?")
+    .bind(await encryptJson(env.ENCRYPTION_KEY, tokens), tokens.expiresAt, id)
+    .run();
+}
+
+/** Renames an Account; returns it, or null when it doesn't exist. */
+export async function renameAccount(db: D1Database, id: AccountId, label: string): Promise<Account | null> {
+  const row = await db.prepare("UPDATE accounts SET label = ? WHERE id = ? RETURNING *").bind(label, id).first<AccountRow>();
+  return row ? toAccount(row) : null;
+}
+
+/** Removes an Account; false when it didn't exist. */
+export async function deleteAccount(db: D1Database, id: AccountId): Promise<boolean> {
+  const result = await db.prepare("DELETE FROM accounts WHERE id = ?").bind(id).run();
+  return result.meta.changes > 0;
+}
+
+/** How many Accounts each Provider has. */
+export async function countAccountsByProvider(db: D1Database): Promise<Map<ProviderId, number>> {
+  const { results } = await db.prepare("SELECT provider_id, COUNT(*) AS n FROM accounts GROUP BY provider_id").all<{ provider_id: string; n: number }>();
+  return new Map(results.map((r) => [r.provider_id, r.n]));
+}

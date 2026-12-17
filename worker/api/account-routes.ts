@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
+
+/** /api/accounts: list, rename, disconnect, and composer hints. */
+import { Hono } from "hono";
+import type { AccountId } from "../../shared/domain";
+import type { ComposerHints } from "../../shared/provider-data";
+import { deleteAccount, findAccount, listAccounts, readAccountRecord, renameAccount, toAccountSummary } from "../accounts/account-store";
+import type { AppEnv } from "../http/app-env";
+import { createErrorResponse } from "../http/errors";
+import { readJsonObject } from "../http/field-values";
+import { ProviderError } from "../provider";
+import { findProvider } from "../providers/registry";
+
+/** Longest label, so the dashboard's chips stay readable. */
+const MAX_LABEL_LENGTH = 60;
+
+/** The /api/accounts routes; signed in. */
+export const accountRoutes = new Hono<AppEnv>();
+
+accountRoutes.get("/", async (c) => {
+  const now = Date.now();
+  return c.json((await listAccounts(c.env.DB)).map((a) => toAccountSummary(a, now)));
+});
+
+accountRoutes.patch("/:accountId", async (c) => {
+  const id = c.req.param("accountId") as AccountId;
+  const body = await readJsonObject(c.req.raw);
+  if (body?.label !== undefined) {
+    const label = typeof body.label === "string" ? body.label.trim() : "";
+    if (!label || label.length > MAX_LABEL_LENGTH) return createErrorResponse("validation", `A label needs 1 to ${MAX_LABEL_LENGTH} characters.`, "label");
+    const renamed = await renameAccount(c.env.DB, id, label);
+    if (!renamed) return createErrorResponse("not_found", "No such account.");
+    return c.json(toAccountSummary(renamed, Date.now()));
+  }
+  const account = await findAccount(c.env.DB, id);
+  if (!account) return createErrorResponse("not_found", "No such account.");
+  return c.json(toAccountSummary(account, Date.now()));
+});
+
+accountRoutes.delete("/:accountId", async (c) => {
+  if (!(await deleteAccount(c.env.DB, c.req.param("accountId") as AccountId))) return createErrorResponse("not_found", "No such account.");
+  return c.body(null, 204);
+});
+
+accountRoutes.get("/:accountId/composer-hints", async (c) => {
+  const account = await readAccountRecord(c.env, c.req.param("accountId") as AccountId);
+  const provider = account ? findProvider(account.providerId) : null;
+  if (!account || !provider) return createErrorResponse("not_found", "No such account.");
+  if (account.status === "needs_reconnect") return createErrorResponse("needs_reconnect", `Reconnect ${account.label} first.`);
+  const defaults: ComposerHints = { notices: [], choicesByOption: {}, disabledOptions: [], maxVideoDurationMs: provider.content.videos.maxDurationMs ?? null };
+  if (!provider.loadComposerHints) return c.json(defaults);
+  try {
+    return c.json(await provider.loadComposerHints({ app: {}, account, fetch }));
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    return createErrorResponse(error.needsReconnect ? "needs_reconnect" : "internal", error.message);
+  }
+});

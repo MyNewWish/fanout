@@ -7,7 +7,9 @@
  * before the Worker runs, with the same security headers (see web's `_headers`).
  */
 import { Hono } from "hono";
+import { accountRoutes } from "./api/account-routes";
 import { buildBootstrap } from "./api/bootstrap";
+import { providerRoutes } from "./api/provider-routes";
 import { publicRoutes } from "./api/public-routes";
 import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
@@ -43,6 +45,8 @@ app.route("/api", publicRoutes);
 const signedIn = new Hono<AppEnv>();
 signedIn.use(requireSession());
 signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
+signedIn.route("/providers", providerRoutes);
+signedIn.route("/accounts", accountRoutes);
 app.route("/api", signedIn);
 
 app.notFound(() => createErrorResponse("not_found", "No such route."));

@@ -10,6 +10,9 @@ import { useApi } from "./api";
 import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
+import { AccountsPage } from "./pages/accounts-page";
+import { ProviderSetupPage } from "./pages/provider-setup-page";
+import { ProvidersPage } from "./pages/providers-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SetupPage } from "./pages/setup-page";
 import { SignInPage } from "./pages/sign-in-page";
@@ -26,6 +29,9 @@ export function App() {
   return (
     <Routes>
       <Route element={<SignedInShell />}>
+        <Route path="/providers" element={<ProvidersPage />} />
+        <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
+        <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/sign-in" element={<Navigate to="/" replace />} />
         <Route path="*" element={<ComingSoon />} />
