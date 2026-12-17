@@ -2,9 +2,22 @@
 
 A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn, Threads, Instagram, Facebook Pages, TikTok and YouTube, from the dashboard or from an AI assistant over MCP.
 
-> Early development. This version deploys an empty app; sign-in and posting arrive in the next versions.
+- Schedule posts or send them now, with images and video, to several accounts on each network.
+- Fanout keeps to each network's limits: it waits rather than go over, and tells you why.
+- Failed posts retry three times, then show in the dashboard (and by email, if you set it up). **Try again** makes one more attempt.
+- Only the email addresses you allow can sign in, with GitHub or Google.
+- AI assistants such as Claude connect at `https://<your-fanout>/mcp` and ask you to approve them in the browser.
 
 ## Deploy
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
+
+The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, R2 bucket and KV namespace for you, and asks for two values:
+
+- **ALLOWED_EMAILS**: who may sign in, separated by commas.
+- **ENCRYPTION_KEY**: a long random string, for example from `openssl rand -base64 32`. Keep it safe: changing it later disconnects every account.
+
+### Or from a terminal
 
 You need Node 22.22 or later and a free Cloudflare account.
 
@@ -16,6 +29,15 @@ npm run setup
 ```
 
 `npm run setup` logs you in to Cloudflare, asks which email addresses may sign in, deploys, and saves the secrets. It creates a D1 database, an R2 bucket and a KV namespace on your account. Run it again any time; it never replaces your encryption key.
+
+### After deploying
+
+1. **Sign-in.** Open your Fanout's URL. Until a sign-in app exists, it shows a setup page with the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as the secrets `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) in the Cloudflare dashboard, under **Worker › Settings › Variables and Secrets**.
+2. **Networks.** Sign in and open **Providers**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
+3. **Email alerts (optional).** With a domain on Cloudflare, see **Settings › Email alerts**.
+4. **Check it.** `npm run smoke -- https://<your-fanout>` checks the dashboard, the sign-in wall and the MCP server. With `FANOUT_SESSION` (your session cookie, `name=value`) it also authorises an MCP client and revokes it again. With `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` for a test account, it also publishes one post.
+
+Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 
 ## Providers
 
