@@ -12,6 +12,7 @@ import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
 import { AccountsPage } from "./pages/accounts-page";
+import { ActivityPage } from "./pages/activity-page";
 import { ComposerPage, EditPostPage } from "./pages/composer-page";
 import { ConnectClientPage } from "./pages/connect-client-page";
 import { PostDetailPage } from "./pages/post-detail-page";
@@ -45,6 +46,7 @@ export function App() {
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
         <Route path="/connect-client" element={<ConnectClientPage />} />
         <Route path="/sign-in" element={<Navigate to="/" replace />} />
         <Route path="*" element={<ComingSoon />} />

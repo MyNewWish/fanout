@@ -27,6 +27,10 @@ export interface SignInInput {
   /** Defaults to true. */
   isVerified?: boolean;
   returnTo?: string;
+  /** Headers the browser sends on the callback, e.g. cf-connecting-ip and user-agent. */
+  headers?: Record<string, string>;
+  /** The country Cloudflare puts on the callback request. */
+  country?: string;
 }
 
 /** Runs start and callback; answers GitHub's or Google's calls on the fake network. */
@@ -49,11 +53,9 @@ export async function signIn(env: Env, network: FakeNetwork, input: SignInInput)
   const query = input.returnTo ? `?returnTo=${encodeURIComponent(input.returnTo)}` : "";
   const start = await worker.fetch(new Request(`${ORIGIN}/auth/${input.provider}/start${query}`), env, createFakeContext());
   const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
-  const response = await worker.fetch(
-    new Request(`${ORIGIN}/auth/${input.provider}/callback?code=the-code&state=${state}`),
-    env,
-    createFakeContext(),
-  );
+  const callback = new Request(`${ORIGIN}/auth/${input.provider}/callback?code=the-code&state=${state}`, { headers: input.headers });
+  if (input.country) Object.assign(callback, { cf: { country: input.country } });
+  const response = await worker.fetch(callback, env, createFakeContext());
   const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   return { response, cookie, state };
 }

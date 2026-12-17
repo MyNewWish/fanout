@@ -4,6 +4,7 @@
 /** The browser side of sign-in: /auth/:signInProvider/start and /auth/:signInProvider/callback. */
 import { Hono } from "hono";
 import { SIGN_IN_PROVIDERS, type SignInProvider } from "../../shared/api";
+import { buildActor, recordActivity } from "../activity/activity-log";
 import { createPkceChallenge, createRandomToken } from "../crypto";
 import type { AppEnv } from "../http/app-env";
 import { recordInstanceUrl } from "../settings";
@@ -99,9 +100,18 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
 
   const allowed = emails.filter((e) => isEmailAllowed(c.env, e.email));
   const verified = allowed.find((e) => e.isVerified);
-  if (!verified) return refuse(allowed.length > 0 ? "not_verified" : "not_allowed");
+  if (!verified) {
+    // Only emails on the Allowlist get an entry, so strangers can't fill the table or anyone's history.
+    for (const email of new Set(allowed.map((e) => e.email.trim().toLowerCase()))) {
+      const input = { action: "sign_in_refused", detail: { signInProvider: provider }, outcome: "failed", failure: "not_verified" } as const;
+      await recordActivity(c.env.DB, buildActor(c.req.raw, email), input);
+    }
+    return refuse(allowed.length > 0 ? "not_verified" : "not_allowed");
+  }
 
-  await startSession(c, verified.email.trim().toLowerCase());
+  const email = verified.email.trim().toLowerCase();
+  await startSession(c, email);
+  await recordActivity(c.env.DB, buildActor(c.req.raw, email), { action: "sign_in", detail: { signInProvider: provider } });
   await recordInstanceUrl(c.env.DB, origin);
   return c.redirect(saved.returnTo, 302);
 });

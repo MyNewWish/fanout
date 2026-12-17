@@ -4,6 +4,7 @@
 /** API routes anyone may call: the setup state, the session, and sign-out. */
 import { Hono } from "hono";
 import type { Session } from "../../shared/api";
+import { buildActor, recordActivity } from "../activity/activity-log";
 import { readSetupState } from "../auth/allowlist";
 import { endSession, readSessionEmail } from "../auth/sessions";
 import type { AppEnv } from "../http/app-env";
@@ -20,6 +21,9 @@ publicRoutes.get("/session", async (c) => {
 });
 
 publicRoutes.post("/session/sign-out", async (c) => {
+  // Read first: only a live session's ending is an Activity entry.
+  const email = await readSessionEmail(c);
   await endSession(c);
+  if (email) await recordActivity(c.env.DB, buildActor(c.req.raw, email), { action: "sign_out" });
   return c.body(null, 204);
 });
