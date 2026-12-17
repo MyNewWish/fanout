@@ -6,8 +6,8 @@ Spec: `../spec.md` (sections "Recording", "Further Notes" on the upload grant).
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each state-changing tool records an entry with `via = mcp` and the client's name; read-only tools record nothing
-- [ ] A failed tool call records `failed` with its reason
-- [ ] An upload through the upload link is attributed to the client that asked for it
+- [x] Each state-changing tool records an entry with `via = mcp` and the client's name; read-only tools record nothing
+- [x] A failed tool call records `failed` with its reason
+- [x] An upload through the upload link is attributed to the client that asked for it
