@@ -5,7 +5,7 @@
 // in the dashboard, and the client schedules posts with the tools until it is revoked.
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountSummary, McpClient, PostDetail } from "../../shared/api";
+import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
 import { createPkceChallenge, createRandomToken } from "../crypto";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
@@ -235,5 +235,159 @@ describe("approved clients", () => {
     const response = await send("/mcp", { method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe("Activity", () => {
+  /** The owner's entries that came through MCP, oldest first. */
+  async function readMcpActivity(): Promise<ActivityEntry[]> {
+    const { body } = await world.call<Page<ActivityEntry>>("GET", "/api/activity");
+    return body.items.filter((e) => e.via === "mcp").reverse();
+  }
+
+  it("records a state-changing tool call under the owner's email with the client's name", async () => {
+    const { accessToken, clientId } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+
+    const created = await callTool<PostDetail>(client, "create_post", { text: "Rye", accountIds: [account.id], schedule: { kind: "draft" } });
+    const entries = await readMcpActivity();
+
+    expect(entries).toEqual([
+      expect.objectContaining({
+        action: "post_create",
+        via: "mcp",
+        clientId,
+        clientName: "Claude",
+        targetKind: "post",
+        targetId: (created.value as PostDetail).post.id,
+        detail: { mode: "draft", accountIds: [account.id] },
+        outcome: "ok",
+      }),
+    ]);
+  });
+
+  it("records nothing for read-only tools", async () => {
+    const client = await connectMcp((await authorizeClient()).accessToken);
+
+    await callTool(client, "list_providers");
+    await callTool(client, "list_accounts");
+    await callTool(client, "get_limits");
+    await callTool(client, "list_posts");
+
+    expect(await readMcpActivity()).toEqual([]);
+  });
+
+  it("records a refused change as failed, with the reason the agent was given", async () => {
+    const client = await connectMcp((await authorizeClient("Cursor")).accessToken);
+
+    const refused = await callTool(client, "create_post", { text: "x".repeat(400), accountIds: [account.id], schedule: { kind: "now" } });
+    const missing = await callTool(client, "delete_post", { postId: "post_gone" });
+
+    expect(await readMcpActivity()).toEqual([
+      expect.objectContaining({ action: "post_create", clientName: "Cursor", targetId: null, detail: { mode: "now", accountIds: [account.id] }, outcome: "failed", failure: refused.value }),
+      expect.objectContaining({ action: "post_delete", targetId: "post_gone", outcome: "failed", failure: missing.value }),
+    ]);
+    expect(refused.value).toContain("300");
+  });
+
+  it("records a change that needs the dashboard as failed, with what the agent was told", async () => {
+    await world.env.DB.prepare("UPDATE accounts SET status = 'needs_reconnect'").run();
+    const client = await connectMcp((await authorizeClient()).accessToken);
+
+    const result = await callTool<{ message: string }>(client, "create_post", { text: "Hi", accountIds: [account.id], schedule: { kind: "now" } });
+
+    expect(await readMcpActivity()).toEqual([expect.objectContaining({ action: "post_create", outcome: "failed", failure: (result.value as { message: string }).message })]);
+  });
+
+  /** One call of each state-changing tool, and the action it must record. */
+  const STATE_CHANGING_CALLS: Record<string, { action: ActivityEntry["action"]; call(client: Client): Promise<string> }> = {
+    create_post: {
+      action: "post_create",
+      call: async (client) => ((await callTool<PostDetail>(client, "create_post", { text: "Rye", accountIds: [account.id], schedule: { kind: "draft" } })).value as PostDetail).post.id,
+    },
+    update_post: {
+      action: "post_update",
+      call: async (client) => {
+        const postId = await draftPost();
+        await callTool(client, "update_post", { postId, text: "Rye, edited" });
+        return postId;
+      },
+    },
+    delete_post: {
+      action: "post_delete",
+      call: async (client) => {
+        const postId = await draftPost();
+        await callTool(client, "delete_post", { postId });
+        return postId;
+      },
+    },
+    retry_delivery: {
+      action: "post_retry",
+      call: async (client) => {
+        const postId = await draftPost();
+        await callTool(client, "retry_delivery", { postId });
+        return postId;
+      },
+    },
+    // Its entry is written when the file arrives at the upload URL.
+    create_media_upload: {
+      action: "media_upload",
+      call: async (client) => (await uploadMedia(client)).mediaId,
+    },
+  };
+
+  /** A draft made in the dashboard, so it records no MCP entry. */
+  async function draftPost(): Promise<string> {
+    return (await world.call<PostDetail>("POST", "/api/posts", { text: "Rye", accountIds: [account.id], schedule: { kind: "draft" } })).body.post.id;
+  }
+
+  async function uploadMedia(client: Client): Promise<{ mediaId: string; response: Response }> {
+    const bytes = new Uint8Array(2048).fill(1);
+    const upload = (await callTool<{ mediaId: string; uploadUrl: string; headers: Record<string, string> }>(client, "create_media_upload", { filename: "loaf.png", contentType: "image/png", sizeBytes: bytes.length }))
+      .value as { mediaId: string; uploadUrl: string; headers: Record<string, string> };
+    const response = await worker.fetch(new Request(upload.uploadUrl, { method: "PUT", headers: { ...upload.headers, "cf-connecting-ip": "198.51.100.4" }, body: bytes }), world.env, createFakeContext());
+    return { mediaId: upload.mediaId, response };
+  }
+
+  it("records exactly one entry for every tool that isn't read-only", async () => {
+    const { accessToken, clientId } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+    const stateChanging = (await client.listTools()).tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name);
+
+    expect(Object.keys(STATE_CHANGING_CALLS).sort()).toEqual(stateChanging.sort());
+    for (const name of stateChanging) {
+      const before = (await readMcpActivity()).length;
+      const targetId = await STATE_CHANGING_CALLS[name]!.call(client);
+      const added = (await readMcpActivity()).slice(before);
+
+      expect(added, name).toEqual([expect.objectContaining({ action: STATE_CHANGING_CALLS[name]!.action, targetId, via: "mcp", clientId, clientName: "Claude" })]);
+    }
+  });
+
+  it("attributes an upload through the upload URL to the client that asked for it", async () => {
+    const { accessToken, clientId } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+
+    const { mediaId, response } = await uploadMedia(client);
+
+    expect(response.status).toBe(200);
+    expect(await readMcpActivity()).toEqual([
+      expect.objectContaining({ action: "media_upload", via: "mcp", clientId, clientName: "Claude", targetKind: "media", targetId: mediaId, detail: { type: "image/png", sizeBytes: 2048 }, ip: "198.51.100.4", outcome: "ok" }),
+    ]);
+  });
+
+  it("refuses an upload URL whose client was changed", async () => {
+    const { accessToken, clientId } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+    const upload = (await callTool<{ uploadUrl: string; headers: Record<string, string> }>(client, "create_media_upload", { filename: "a.png", contentType: "image/png", sizeBytes: 4 })).value as {
+      uploadUrl: string;
+      headers: Record<string, string>;
+    };
+    const url = upload.uploadUrl.replace(encodeURIComponent(clientId), "someone-else");
+
+    const response = await worker.fetch(new Request(url, { method: "PUT", headers: upload.headers, body: new Uint8Array(4) }), world.env, createFakeContext());
+
+    expect(url).not.toBe(upload.uploadUrl);
+    expect(response.status).toBe(400);
   });
 });

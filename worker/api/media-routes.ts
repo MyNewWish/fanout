@@ -5,6 +5,7 @@
 import { Hono } from "hono";
 import { recordActivity } from "../activity/activity-log";
 import type { MediaId } from "../../shared/domain";
+import { buildActor, recordActivity } from "../activity/activity-log";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
@@ -79,6 +80,9 @@ mediaLinkRoutes.put("/uploads/:mediaId", async (c) => {
   if (!request.body) return createErrorResponse("validation", "Send the file as the request body.");
   try {
     const row = await storeUpload(c.env, request.body, { id: grant.mediaId, type, sizeBytes: grant.sizeBytes, filename: grant.filename, durationMs: null, width: null, height: null });
+    // No session here: the entry belongs to the email and AI client the signed grant names.
+    const actor = buildActor(request, grant.email, { clientId: grant.clientId, clientName: grant.clientName });
+    await recordActivity(c.env.DB, actor, { action: "media_upload", target: { kind: "media", id: grant.mediaId }, detail: { type, sizeBytes: grant.sizeBytes } });
     return c.json(await toMedia(c.env, row, new URL(request.url).origin));
   } catch (error) {
     if (error instanceof MediaRejectedError) return createErrorResponse("validation", error.message);
