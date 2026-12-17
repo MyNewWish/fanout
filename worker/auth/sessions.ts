@@ -33,7 +33,7 @@ export async function startSession(c: Context<AppEnv>, email: string): Promise<v
 
 /** The email of the session in this request's cookie, if it is live and still allowed; ends it otherwise. */
 export async function readSessionEmail(c: Context<AppEnv>): Promise<string | null> {
-  if (!readSetupState(c.env, new URL(c.req.url).origin).isSignInConfigured) return null;
+  if (!(await readSetupState(c.env, new URL(c.req.url).origin)).isSignInConfigured) return null;
   const token = getCookie(c, SESSION_COOKIE, "host");
   if (!token) return null;
   const id = await hashSha256(token);

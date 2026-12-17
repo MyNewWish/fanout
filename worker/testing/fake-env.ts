@@ -106,7 +106,7 @@ export function createFakeEnv(): FakeEnv {
     ACCOUNT: new FakeDurableObjectNamespace((state) => new AccountObject(state, env)),
     ASSETS: {} as Fetcher,
     ALLOWED_EMAILS: "owner@example.com",
-    ENCRYPTION_KEY: "test-encryption-key",
+    ENCRYPTION_KEY: "test-encryption-key-of-32-characters",
   } as unknown as FakeEnv;
   return env;
 }

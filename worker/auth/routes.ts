@@ -40,7 +40,7 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.get("/:signInProvider/start", async (c) => {
   const provider = c.req.param("signInProvider");
   const origin = new URL(c.req.url).origin;
-  const setup = readSetupState(c.env, origin);
+  const setup = await readSetupState(c.env, origin);
   if (!isSignInProvider(provider) || !setup.isSignInConfigured || !setup.signInProviders.includes(provider)) return c.redirect("/", 302);
 
   const config = SIGN_IN_PROVIDER_CONFIGS[provider];
@@ -68,7 +68,7 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
   const refuse = (error: SignInError) => c.redirect(`/sign-in?error=${error}`, 302);
   const provider = c.req.param("signInProvider");
   const origin = new URL(c.req.url).origin;
-  const setup = readSetupState(c.env, origin);
+  const setup = await readSetupState(c.env, origin);
   if (!isSignInProvider(provider) || !setup.isSignInConfigured) return c.redirect("/", 302);
 
   // Single use: the row is deleted as it is read.

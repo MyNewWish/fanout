@@ -7,6 +7,7 @@
  */
 import { Navigate, Outlet, Route, Routes } from "react-router";
 import { useApi } from "./api";
+import { ConfigurationBanner } from "./components/configuration-banner";
 import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
 import { Notice } from "./components/ui";
@@ -61,6 +62,7 @@ function SignedInShell() {
     <BootstrapContext.Provider value={{ bootstrap: bootstrap.data, reloadBootstrap: bootstrap.reload }}>
       <div className="flex min-h-screen flex-col">
         <Nav email={bootstrap.data.user.email} unreadCount={bootstrap.data.unreadNotificationCount} />
+        <ConfigurationBanner problems={bootstrap.data.configurationProblems} />
         <main className="flex-1">
           <Outlet />
         </main>

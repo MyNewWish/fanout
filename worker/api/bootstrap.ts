@@ -4,6 +4,7 @@
 /** GET /api/bootstrap: everything the dashboard loads on start. */
 import type { Bootstrap, EmailStatus, Settings } from "../../shared/api";
 import { parseEmailList } from "../auth/allowlist";
+import { readConfigurationProblems } from "../config/configuration-checks";
 import type { Env } from "../env";
 import { listAccounts, toAccountSummary } from "../accounts/account-store";
 import { countUnreadNotifications } from "../notifications/notification-store";
@@ -38,5 +39,6 @@ export async function buildBootstrap(env: Env, email: string, origin: string): P
     providers: await listProviderSummaries(env),
     accounts: await Promise.all((await listAccounts(env.DB)).map((account) => toAccountSummary(env.DB, account, Date.now()))),
     unreadNotificationCount: await countUnreadNotifications(env.DB),
+    configurationProblems: await readConfigurationProblems(env),
   };
 }
