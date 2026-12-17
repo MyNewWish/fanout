@@ -6,7 +6,7 @@ import { useState } from "react";
 import { callApi, readFormError } from "../api";
 import { INPUT_CLASS } from "../components/field-input";
 import { buttonClass, Card, Notice, PageTitle } from "../components/ui";
-import { formatZoneOffset } from "../format";
+import { formatZoneOffset } from "../../shared/wall-time";
 import { useBootstrap } from "../session";
 
 /** The Settings page. */

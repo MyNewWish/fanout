@@ -6,8 +6,10 @@ import type { AccountSummary } from "../../shared/api";
 import type { Account, AccountId, AccountRecord, JsonObject, Millis, ProviderId, Tokens } from "../../shared/domain";
 import { decryptJson, encryptJson } from "../crypto";
 import type { Env } from "../env";
+import { readBudgetStatuses } from "../budgets/budget-store";
 import { createId } from "../ids";
 import type { ConnectedAccount } from "../provider";
+import { findProvider } from "../providers/registry";
 
 const DAY_MS = 86_400_000;
 
@@ -41,10 +43,11 @@ function toAccount(row: AccountRow): Account {
   };
 }
 
-/** An Account as the dashboard sees it. Budgets are filled in by the Budget module from ticket 11. */
-export function toAccountSummary(account: Account, now: Millis): AccountSummary {
+/** An Account as the dashboard sees it, with its remaining Budgets. */
+export async function toAccountSummary(db: D1Database, account: Account, now: Millis): Promise<AccountSummary> {
   const reconnectInDays = account.reconnectAt === null ? null : Math.max(0, Math.ceil((account.reconnectAt - now) / DAY_MS));
-  return { ...account, reconnectInDays, budgets: [] };
+  const provider = findProvider(account.providerId);
+  return { ...account, reconnectInDays, budgets: provider ? await readBudgetStatuses(db, provider, account.id, now) : [] };
 }
 
 /** Every Account, oldest first. */

@@ -36,7 +36,7 @@ export async function buildBootstrap(env: Env, email: string, origin: string): P
     instanceUrl: origin,
     settings: await readSettings(env),
     providers: await listProviderSummaries(env),
-    accounts: (await listAccounts(env.DB)).map((account) => toAccountSummary(account, Date.now())),
+    accounts: await Promise.all((await listAccounts(env.DB)).map((account) => toAccountSummary(env.DB, account, Date.now()))),
     unreadNotificationCount: await countUnreadNotifications(env.DB),
   };
 }

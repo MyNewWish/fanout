@@ -2,19 +2,19 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** Writing a Post once for several Accounts, and editing drafts and scheduled Posts (design: Composer). */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { AccountSummary, PostDetail, ProviderSummary } from "../../shared/api";
 import { findMediaProblems } from "../../shared/check-media";
 import { countText } from "../../shared/count-text";
-import { MEDIA_TYPES, type Media } from "../../shared/domain";
-import type { AccountId, MediaId, PostId, Schedule } from "../../shared/domain";
+import { MEDIA_TYPES, type AccountId, type BudgetCheck, type Media, type MediaId, type PostId, type Schedule } from "../../shared/domain";
+import { fromWallTime, toWallTime } from "../../shared/wall-time";
 import { callApi, readFormError, useApi, type FormError } from "../api";
 import { INPUT_CLASS } from "../components/field-input";
 import { MediaTile } from "../components/media-tile";
 import { ProviderMark } from "../components/provider-mark";
 import { buttonClass, Card, Notice } from "../components/ui";
-import { fromWallTime, toWallTime } from "../format";
+import { formatWhen } from "../format";
 import { formatDuration, formatSize, uploadFile } from "../media";
 import { useBootstrap } from "../session";
 
@@ -219,6 +219,9 @@ function Composer({ existing }: { existing: PostDetail | null }) {
           ) : null}
           {error?.field === "schedule" ? <FieldError message={error.message} /> : null}
         </Card>
+        {when !== "draft" && selectedIds.length > 0 ? (
+          <DailyLimitsCard accountIds={selectedIds as AccountId[]} at={when === "later" ? fromWallTime(wallTime, timezone) : null} />
+        ) : null}
         <button type="submit" disabled={isBusy || blocker !== null} className={`${buttonClass("primary")} min-h-12 w-full`}>
           {cta}
         </button>
@@ -326,6 +329,50 @@ function MediaCard({ media, onChange, problems, serverError }: { media: Media[];
       {[...problems, ...(serverError ? [serverError] : []), ...(uploadError ? [uploadError] : [])].map((problem) => (
         <FieldError key={problem} message={problem} />
       ))}
+    </Card>
+  );
+}
+
+/** Whether each chosen Account's Budget has room at the chosen time; a post that doesn't waits. */
+function DailyLimitsCard({ accountIds, at }: { accountIds: AccountId[]; at: number | null }) {
+  const { bootstrap } = useBootstrap();
+  const [checks, setChecks] = useState<BudgetCheck[] | null>(null);
+  const key = `${accountIds.join(",")}@${at ?? "now"}`;
+  useEffect(() => {
+    let isCurrent = true;
+    const timer = setTimeout(() => {
+      callApi("POST /api/budgets/check", { body: { accountIds, at: at ?? Date.now() } })
+        .then((result) => isCurrent && setChecks(result))
+        .catch(() => isCurrent && setChecks(null));
+    }, 300);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+    // The key covers both inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!checks) return null;
+  const waiting = checks.filter((c) => !c.isWithinBudget);
+  const nameOf = (accountId: AccountId) => {
+    const account = bootstrap.accounts.find((a) => a.id === accountId);
+    const provider = bootstrap.providers.find((p) => p.id === account?.providerId);
+    return `${provider?.name ?? "An account"} · ${account?.label ?? ""}`;
+  };
+  return (
+    <Card>
+      <h2 className="font-display text-lg font-bold">Daily limits</h2>
+      {waiting.length === 0 ? (
+        <p className="m-0 text-sm leading-normal">
+          {checks.length === 1 ? "This account is" : `All ${checks.length} accounts are`} within today's limits.
+        </p>
+      ) : (
+        waiting.map((check) => (
+          <Notice key={check.accountId} tone="warn">
+            {nameOf(check.accountId)} is at its limit, so it will wait and post at {formatWhen(check.earliestAt, bootstrap.settings.timezone)}.
+          </Notice>
+        ))
+      )}
     </Card>
   );
 }

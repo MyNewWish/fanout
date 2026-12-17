@@ -23,7 +23,19 @@ const DELIVERY_STATUS_LOOKS: Record<DeliveryStatus, { label: string; tone: Tone 
 };
 
 /** A Post's status pill; a partly posted one says how many of how many. */
-export function PostStatusPill({ status, publishedCount, totalCount }: { status: PostStatus; publishedCount: number; totalCount: number }) {
+export function PostStatusPill({
+  status,
+  publishedCount,
+  totalCount,
+  waitingFor = null,
+}: {
+  status: PostStatus;
+  publishedCount: number;
+  totalCount: number;
+  /** The Provider whose limit holds a Delivery back, if one does. */
+  waitingFor?: string | null;
+}) {
+  if (waitingFor && (status === "publishing" || status === "scheduled")) return <Pill tone="warn">Waiting: {waitingFor} limit</Pill>;
   const look = POST_STATUS_LOOKS[status];
   return <Pill tone={look.tone}>{status === "partial" ? `${publishedCount} of ${totalCount} posted` : look.label}</Pill>;
 }

@@ -21,7 +21,7 @@ export const accountRoutes = new Hono<AppEnv>();
 
 accountRoutes.get("/", async (c) => {
   const now = Date.now();
-  return c.json((await listAccounts(c.env.DB)).map((a) => toAccountSummary(a, now)));
+  return c.json(await Promise.all((await listAccounts(c.env.DB)).map((a) => toAccountSummary(c.env.DB, a, now))));
 });
 
 accountRoutes.patch("/:accountId", async (c) => {
@@ -32,11 +32,11 @@ accountRoutes.patch("/:accountId", async (c) => {
     if (!label || label.length > MAX_LABEL_LENGTH) return createErrorResponse("validation", `A label needs 1 to ${MAX_LABEL_LENGTH} characters.`, "label");
     const renamed = await renameAccount(c.env.DB, id, label);
     if (!renamed) return createErrorResponse("not_found", "No such account.");
-    return c.json(toAccountSummary(renamed, Date.now()));
+    return c.json(await toAccountSummary(c.env.DB, renamed, Date.now()));
   }
   const account = await findAccount(c.env.DB, id);
   if (!account) return createErrorResponse("not_found", "No such account.");
-  return c.json(toAccountSummary(account, Date.now()));
+  return c.json(await toAccountSummary(c.env.DB, account, Date.now()));
 });
 
 accountRoutes.delete("/:accountId", async (c) => {

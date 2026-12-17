@@ -6,12 +6,14 @@
  * outcome is saved in the Delivery's own storage (the journal) before it is written to D1, and a saved
  * outcome is recorded again instead of calling the network again.
  */
-import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId } from "../../shared/domain";
+import type { AccountId, BudgetCost, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
+import { toWallTime } from "../../shared/wall-time";
 import { markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
+import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import type { Env } from "../env";
 import type { StepResult } from "../provider";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
-import { createMediaHandles, listMediaRows } from "../media/media-store";
+import { createMediaHandles, listMediaRows, toMediaFacts } from "../media/media-store";
 import { findProvider } from "../providers/registry";
 import { raiseNotification } from "../notifications/notification-store";
 import { readSetting } from "../settings";
@@ -58,15 +60,20 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
 
   let outcome = await journal.load();
   if (!outcome) {
-    if (delivery.status === "pending") {
-      // Claim it; no change means it was deleted or changed since it was read.
+    if (delivery.status === "pending" || delivery.status === "postponed") {
       const now = Date.now();
+      // Over its Budget: wait for room rather than call a network that would refuse. Not an attempt.
+      const postponed = await postponeIfOverBudget(env, delivery, now);
+      if (postponed) return postponed;
+      // Claim it; no change means it was deleted or changed since it was read.
       const [claimed] = await env.DB.batch([
         // A Post being edited is locked as a draft: its Deliveries can't start.
         env.DB.prepare(
-          `UPDATE deliveries SET status = 'running', attempt_count = attempt_count + 1, updated_at = ?
-           WHERE id = ? AND status = 'pending' AND (SELECT status FROM posts WHERE posts.id = deliveries.post_id) IN ('scheduled', 'publishing')`,
+          `UPDATE deliveries SET status = 'running', attempt_count = attempt_count + 1, postponed_reason = NULL, updated_at = ?
+           WHERE id = ? AND status IN ('pending', 'postponed') AND (SELECT status FROM posts WHERE posts.id = deliveries.post_id) IN ('scheduled', 'publishing')`,
         ).bind(now, delivery.id),
+        // The attempt's post counts against the Budget now; released if the attempt fails.
+        reservePost(env.DB, delivery.provider_id as ProviderId, delivery.account_id as AccountId, delivery.id, now),
         // The first Delivery to start moves a scheduled Post to publishing; say so once.
         env.DB.prepare(
           `INSERT INTO post_events (post_id, delivery_id, type, message, created_at)
@@ -135,6 +142,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
   const db = env.DB;
   const postId = delivery.post_id as PostId;
   const deliveryId = delivery.id as DeliveryId;
+  const spending = recordSpending(db, delivery.provider_id as ProviderId, delivery.account_id as AccountId, deliveryId, result.spent, at);
   switch (result.kind) {
     case "done":
       await db.batch([
@@ -145,15 +153,16 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
           )
           .bind(result.platformPostId, result.url, at, at, deliveryId),
         addPostEvent(db, { postId, deliveryId, type: "published", message: `Posted to ${target}`, at }),
+        ...spending,
         ...refreshPostStatus(db, postId, at),
       ]);
       await deleteMediaIfPublished(env, postId, at);
       return null;
     case "wait":
-      await db
-        .prepare("UPDATE deliveries SET state = ?, run_at = ?, updated_at = ? WHERE id = ? AND status = 'running'")
-        .bind(JSON.stringify(result.state), at + result.afterMs, at, deliveryId)
-        .run();
+      await db.batch([
+        db.prepare("UPDATE deliveries SET state = ?, run_at = ?, updated_at = ? WHERE id = ? AND status = 'running'").bind(JSON.stringify(result.state), at + result.afterMs, at, deliveryId),
+        ...spending,
+      ]);
       return { afterMs: Math.max(MIN_STEP_GAP_MS, result.afterMs), isNewAttempt: false };
     case "error": {
       const error: DeliveryError = { message: result.message, isRetryable: result.isRetryable, needsReconnect: result.needsReconnect, retryAfterMs: result.retryAfterMs };
@@ -171,6 +180,8 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
             )
             .bind(JSON.stringify(error), at + delayMs, at, deliveryId),
           addPostEvent(db, { postId, deliveryId, type: "retry", message: `${target} failed; retrying in ${describeWait(delayMs)}: ${result.message}`, at }),
+          releasePost(db, deliveryId),
+          ...spending,
           ...refreshPostStatus(db, postId, at),
         ]);
         return { afterMs: delayMs, isNewAttempt: true };
@@ -185,6 +196,8 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
           .bind(JSON.stringify(error), result.needsReconnect ? "needs_reconnect" : null, at, deliveryId),
         ...(result.needsReconnect ? [markAccountNeedsReconnect(db, delivery.account_id as AccountId)] : []),
         addPostEvent(db, { postId, deliveryId, type: "failed", message: failedMessage, at }),
+        releasePost(db, deliveryId),
+        ...spending,
         // The user pressed Retry and is watching: no notification for its failure.
         ...(isManual
           ? []
@@ -222,6 +235,52 @@ export async function abandonDelivery(env: Env, deliveryId: DeliveryId, message:
     raiseNotification(env.DB, { kind: "delivery_failed", message, suggestion: "Press Try again on the post.", postId, deliveryId, accountId: null, at: now }),
     ...refreshPostStatus(env.DB, postId, now),
   ]);
+}
+
+/**
+ * Postpones a Delivery whose post doesn't fit its Account's Budget now, until the earliest time it
+ * does, saying why. Returns when to look again, or null when it fits.
+ */
+async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number): Promise<NextStep | null> {
+  const provider = findProvider(delivery.provider_id);
+  if (!provider || (provider.rateLimits.length === 0 && !provider.readAllowance)) return null;
+  const accountId = delivery.account_id as AccountId;
+  if (provider.readAllowance) {
+    const account = await readAccountRecord(env, accountId);
+    if (account) await refreshNetworkAllowance(env.DB, provider, { app: {}, account, fetch: (input, init) => fetch(input, init) }, now);
+  }
+  const fit = await findEarliestFit(env.DB, provider, accountId, await estimateCost(env, delivery), now);
+  if (fit.earliestAt <= now) return null;
+
+  const timeZone = (await readSetting(env.DB, "timezone")) ?? "UTC";
+  const [day, time] = toWallTime(fit.earliestAt, timeZone).split("T");
+  const when = day === toWallTime(now, timeZone).split("T")[0] ? `${time} ${timeZone}` : `${day} ${time} ${timeZone}`;
+  const limitName = fit.blockingLimit ? `${provider.name}'s ${describeLimitWindow(fit.blockingLimit)} limit` : `${provider.name}'s limit`;
+  const reason = `${limitName} is used up; it posts at ${when}.`;
+  const postId = delivery.post_id as PostId;
+  const isNewWait = delivery.status !== "postponed" || delivery.run_at !== fit.earliestAt;
+  await env.DB.batch([
+    env.DB.prepare("UPDATE deliveries SET status = 'postponed', postponed_reason = ?, run_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending', 'postponed')").bind(
+      reason,
+      fit.earliestAt,
+      now,
+      delivery.id,
+    ),
+    ...(isNewWait ? [addPostEvent(env.DB, { postId, deliveryId: delivery.id as DeliveryId, type: "postponed", message: reason, at: now })] : []),
+    ...refreshPostStatus(env.DB, postId, now),
+  ]);
+  return { afterMs: fit.earliestAt - now, isNewAttempt: true };
+}
+
+/** What the Delivery's post will use: the Provider's estimate (YouTube's quota units), or one post. */
+async function estimateCost(env: Env, delivery: DeliveryRow): Promise<BudgetCost> {
+  const provider = findProvider(delivery.provider_id);
+  const post = provider?.estimateCost ? await findPostRow(env.DB, delivery.post_id as PostId) : null;
+  if (!provider?.estimateCost || !post) return { post: 1 };
+  const media = (await listMediaRows(env.DB, JSON.parse(post.media_ids) as string[])).map(toMediaFacts);
+  const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
+  const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
+  return provider.estimateCost({ text, media, options: provider.options.parse(options) });
 }
 
 /** "1 min", "20 min", "2 h". */

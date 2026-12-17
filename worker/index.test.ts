@@ -44,7 +44,7 @@ describe("the Worker", () => {
 
     await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql"]);
     expect(readTableNames(env.DB)).toContain("settings");
   });
 
@@ -71,7 +71,7 @@ describe("the Worker", () => {
     const responses = await Promise.all(requests);
 
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql"]);
   });
 
   it("answers 500 while the database is unreachable and migrates on the next request", async () => {
@@ -87,7 +87,7 @@ describe("the Worker", () => {
       error: { code: "internal", message: "The database isn't ready. Try again in a moment.", field: null },
     });
     expect(next.status).toBe(200);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql"]);
   });
 
   it("applies migrations from the cron safety net too", async () => {
@@ -98,6 +98,6 @@ describe("the Worker", () => {
 
     await worker.scheduled(cron, env);
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql"]);
   });
 });

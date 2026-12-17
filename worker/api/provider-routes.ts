@@ -76,5 +76,5 @@ providerRoutes.post("/:providerId/connect", async (c) => {
   }
   const accounts = await saveConnectedAccounts(c.env, provider.id, connected, null);
   const now = Date.now();
-  return c.json({ accounts: accounts.map((a) => toAccountSummary(a, now)) });
+  return c.json({ accounts: await Promise.all(accounts.map((a) => toAccountSummary(c.env.DB, a, now))) });
 });

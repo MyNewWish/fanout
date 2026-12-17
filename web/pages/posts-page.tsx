@@ -100,6 +100,7 @@ export function PostsPage() {
             <tbody>
               {posts.map((post) => {
                 const when = post.publishedAt ?? post.scheduledAt ?? post.createdAt;
+                const postponed = post.deliveries.find((d) => d.status === "postponed");
                 return (
                   <tr key={post.id}>
                     <th scope="row" className="border-line border-t px-4 py-3 text-left font-normal">
@@ -131,6 +132,7 @@ export function PostsPage() {
                         status={post.status}
                         publishedCount={post.deliveries.filter((d) => d.status === "published").length}
                         totalCount={post.deliveries.length}
+                        waitingFor={postponed ? nameOf(postponed.providerId) : null}
                       />
                     </td>
                   </tr>

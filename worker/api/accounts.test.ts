@@ -87,7 +87,12 @@ describe("Accounts", () => {
       ["bluesky", "ana.bsky.social", "did:plc:ana", "active"],
       ["bluesky", "studio.bsky.social", "did:plc:studio", "active"],
     ]);
-    expect(accounts[0]).toMatchObject({ reconnectInDays: null, budgets: [] });
+    expect(accounts[0]?.reconnectInDays).toBeNull();
+    // Bluesky's hourly and daily limits, untouched.
+    expect(accounts[0]?.budgets.map((b) => [b.limit, b.remainingCount, b.source])).toEqual([
+      [1666, 1666, "declared"],
+      [11_666, 11_666, "declared"],
+    ]);
     expect(providers.find((p) => p.id === "bluesky")?.accountCount).toBe(2);
   });
 
