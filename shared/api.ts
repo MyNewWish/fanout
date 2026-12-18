@@ -295,6 +295,8 @@ export const SIGN_IN_APPS = {
 
 /** Where Worker secrets are set in the Cloudflare dashboard. */
 export const CLOUDFLARE_SECRETS_PATH = "Workers & Pages › fanout › Settings › Variables and Secrets";
+/** Opens that page; Cloudflare fills in the signed-in account for `:account`. */
+export const CLOUDFLARE_SECRETS_URL = "https://dash.cloudflare.com/?to=/:account/workers/services/view/fanout/production/settings";
 
 /** An ENCRYPTION_KEY shorter than this is weak (32 random bytes encode to 44 base64 characters). */
 export const MIN_ENCRYPTION_KEY_LENGTH = 32;

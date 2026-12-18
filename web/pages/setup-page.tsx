@@ -3,7 +3,7 @@
 
 /** The public setup page: shown until sign-in works. It has no inputs (spec, user story 8). Its wording matches the README's Configuration table. */
 import { useState } from "react";
-import { CLOUDFLARE_SECRETS_PATH, MIN_ENCRYPTION_KEY_LENGTH, type ConfigurationProblemCode, type SetupState } from "../../shared/api";
+import { CLOUDFLARE_SECRETS_PATH, CLOUDFLARE_SECRETS_URL, MIN_ENCRYPTION_KEY_LENGTH, type ConfigurationProblemCode, type SetupState } from "../../shared/api";
 import { Footer } from "../components/footer";
 import { Card, Code, CopyField, Logo, Pill } from "../components/ui";
 
@@ -23,7 +23,7 @@ function RequiredSecretsCard({ needsAllowedEmails, needsEncryptionKey }: { needs
     <Card>
       <h2 className="font-display text-xl font-bold">Step 1 · Who may sign in, and the encryption key</h2>
       <p className="text-[15px] leading-relaxed">
-        In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add these. Choose type <b>Secret</b> for <Code>ENCRYPTION_KEY</Code>; <Code>ALLOWED_EMAILS</Code> can be <b>Text</b>:
+        In the Cloudflare dashboard, under <a href={CLOUDFLARE_SECRETS_URL} target="_blank" rel="noreferrer">{CLOUDFLARE_SECRETS_PATH}</a>, add these. Choose type <b>Secret</b> for <Code>ENCRYPTION_KEY</Code>; <Code>ALLOWED_EMAILS</Code> can be <b>Text</b>:
       </p>
       <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
         {needsAllowedEmails ? (
@@ -115,7 +115,7 @@ export function SetupPage({ setup }: { setup: SetupState }) {
               Click <b>Register application</b>, then <b>Generate a new client secret</b>.
             </li>
             <li>
-              In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add two secrets:{" "}
+              In the Cloudflare dashboard, under <a href={CLOUDFLARE_SECRETS_URL} target="_blank" rel="noreferrer">{CLOUDFLARE_SECRETS_PATH}</a>, add two secrets:{" "}
               <Code>AUTH_GITHUB_ID</Code> (the Client ID) and <Code>AUTH_GITHUB_SECRET</Code> (the secret).
             </li>
             <li>Reload this page. It turns into the sign-in page.</li>
