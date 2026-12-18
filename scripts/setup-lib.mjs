@@ -75,8 +75,8 @@ export function generateKey() {
   return randomBytes(32).toString("base64");
 }
 
-/** Where scripts/deploy.mjs writes the config without the R2 bucket; next to wrangler.jsonc, so its relative paths still hold. */
-export const NO_MEDIA_CONFIG = "wrangler.no-media.jsonc";
+/** Where scripts/deploy.mjs writes its adjusted config; next to wrangler.jsonc, so its relative paths still hold. */
+export const GENERATED_CONFIG = "wrangler.deploy.jsonc";
 
 /**
  * Whether wrangler's output says R2 isn't enabled on the account (Cloudflare error 10042).
@@ -95,4 +95,42 @@ export function removeR2Buckets(config) {
   const result = config.replace(/^\s*"r2_buckets":.*\n/m, "");
   if (result === config) throw new Error('wrangler.jsonc has no one-line "r2_buckets" entry to remove.');
   return result;
+}
+
+/**
+ * The KV namespace wrangler refused to create because it already exists (an earlier deploy made it,
+ * then failed before uploading the Worker), or null.
+ * @param {string} output
+ */
+export function findExistingKvName(output) {
+  return output.match(/KV Namespace "([^"]+)" already exists/)?.[1] ?? null;
+}
+
+/**
+ * A namespace's id from `wrangler kv namespace list` (a JSON array of { id, title }), or null.
+ * @param {string} stdout
+ * @param {string} title
+ */
+export function findKvNamespaceId(stdout, title) {
+  const start = stdout.indexOf("[");
+  const end = stdout.lastIndexOf("]");
+  if (start < 0 || end < start) return null;
+  try {
+    const list = JSON.parse(stdout.slice(start, end + 1));
+    const found = Array.isArray(list) ? list.find((n) => n && n.title === title) : undefined;
+    return typeof found?.id === "string" ? found.id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * wrangler.jsonc with the OAUTH_KV binding pointed at an existing namespace, so wrangler uses it instead of creating one.
+ * @param {string} config
+ * @param {string} id
+ */
+export function setKvNamespaceId(config, id) {
+  const binding = '{ "binding": "OAUTH_KV" }';
+  if (!config.includes(binding)) throw new Error(`wrangler.jsonc has no ${binding} entry to point at the existing namespace.`);
+  return config.replace(binding, `{ "binding": "OAUTH_KV", "id": ${JSON.stringify(id)} }`);
 }

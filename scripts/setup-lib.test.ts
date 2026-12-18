@@ -6,7 +6,18 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { buildCommand, generateKey, isR2Disabled, parseEmailList, parseSecretNames, planSecrets, removeR2Buckets } from "./setup-lib.mjs";
+import {
+  buildCommand,
+  findExistingKvName,
+  findKvNamespaceId,
+  generateKey,
+  isR2Disabled,
+  parseEmailList,
+  parseSecretNames,
+  planSecrets,
+  removeR2Buckets,
+  setKvNamespaceId,
+} from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
   it("first setup: writes the typed emails and generates the encryption key", () => {
@@ -103,5 +114,29 @@ describe("deploying without R2", () => {
     expect(config.split("\n").length - without.split("\n").length).toBe(1);
     expect(without).toContain('"d1_databases"');
     expect(() => removeR2Buckets(without)).toThrow();
+  });
+});
+
+describe("reusing a KV namespace an earlier deploy created", () => {
+  const refusal = `✘ [ERROR] Couldn't provision KV Namespace binding "OAUTH_KV" for Worker "fanout".\n  The KV Namespace "fanout-oauth-kv" already exists. A previous deploy may have created it before the Worker upload failed.`;
+
+  it("finds the namespace name in wrangler's refusal, and nothing in other errors", () => {
+    expect(findExistingKvName(refusal)).toBe("fanout-oauth-kv");
+    expect(findExistingKvName("✘ [ERROR] Authentication error [code: 10000]")).toBeNull();
+  });
+
+  it("finds its id in the namespace list", () => {
+    const listed = 'Some banner\n[{ "id": "aaa", "title": "other" }, { "id": "bbb", "title": "fanout-oauth-kv" }]';
+
+    expect(findKvNamespaceId(listed, "fanout-oauth-kv")).toBe("bbb");
+    expect(findKvNamespaceId(listed, "missing")).toBeNull();
+    expect(findKvNamespaceId("not json", "fanout-oauth-kv")).toBeNull();
+  });
+
+  it("points the real wrangler.jsonc's OAUTH_KV binding at it", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+
+    expect(setKvNamespaceId(config, "bbb")).toContain('{ "binding": "OAUTH_KV", "id": "bbb" }');
+    expect(() => setKvNamespaceId("{}", "bbb")).toThrow();
   });
 });
