@@ -5,7 +5,7 @@
  * A fake TikTok: the login, creator info, Direct Post init, chunk uploads, and a status that turns to
  * PUBLISH_COMPLETE once every byte arrived.
  */
-import type { Routes } from "./provider-contract";
+import type { Routes } from "./connector-contract";
 
 export const TIKTOK_API = "https://open.tiktokapis.com/v2";
 export const TIKTOK_INIT = `POST ${TIKTOK_API}/post/publish/video/init/`;

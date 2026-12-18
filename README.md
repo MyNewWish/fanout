@@ -18,9 +18,9 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 >
 > Fanout was specified, designed and built almost entirely by Claude Code, with a human only making decisions and clicking through the networks' developer consoles: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half, and [how v2.0 was built](docs/how-v2.0-was-built.md), the first real-world deployment and Company Pages.
 
-| Posts | Accounts | Providers |
+| Posts | Accounts | Connectors |
 |---|---|---|
-| ![The Posts page: five posted Posts to LinkedIn, Facebook Pages, Facebook Business Pages and YouTube](docs/images/v2.0-posts.png) | ![The Accounts page: connected LinkedIn, Facebook Page, Facebook Business Page and two YouTube channels](docs/images/v2.0-accounts.png) | ![The Providers page: ten networks, each with its developer-app status](docs/images/v2.0-providers.png) |
+| ![The Posts page: five posted Posts to LinkedIn, Facebook Pages, Facebook Business Pages and YouTube](docs/images/v2.0-posts.png) | ![The Accounts page: connected LinkedIn, Facebook Page, Facebook Business Page and two YouTube channels](docs/images/v2.0-accounts.png) | ![The Connectors page: ten networks, each with its developer-app status](docs/images/v2.0-providers.png) |
 
 ## What's been tested
 
@@ -72,11 +72,11 @@ npm run setup
 
 1. **Secrets.** Open your Fanout's URL. Until it's set up, it shows a setup page listing what's missing. In the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**, add these. Choose **Type: Secret** for `ENCRYPTION_KEY` and the sign-in app secret (`AUTH_GITHUB_SECRET` or `AUTH_GOOGLE_SECRET`), so they stay hidden. The others can be **Text**. Deploys keep both kinds:
    - **`ALLOWED_EMAILS`**: who may sign in, separated by commas (not semicolons or new lines).
-   - **`ENCRYPTION_KEY`**: a random key of at least 32 characters. It protects every saved login and Provider App secret and signs Media links. The setup page offers one, made in your browser, with a **Copy** button. With the repo cloned, `npm run generate-key` makes one too (any OS), or use `openssl rand -base64 32`. Keep it safe: changing it later means reconnecting each Account and saving each Provider App again. If it changes by mistake, putting the old key back fixes everything.
+   - **`ENCRYPTION_KEY`**: a random key of at least 32 characters. It protects every saved login and Connector App secret and signs Media links. The setup page offers one, made in your browser, with a **Copy** button. With the repo cloned, `npm run generate-key` makes one too (any OS), or use `openssl rand -base64 32`. Keep it safe: changing it later means reconnecting each Account and saving each Connector App again. If it changes by mistake, putting the old key back fixes everything.
    - **A sign-in app**: the setup page shows the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`).
 
    Until `ALLOWED_EMAILS`, `ENCRYPTION_KEY` and a sign-in app are all set, nobody can sign in: a new instance is locked, not open.
-2. **Networks.** Sign in and open **Providers**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
+2. **Networks.** Sign in and open **Connectors**. Each network has a step-by-step guide for creating its developer app, with your URLs filled in. Then connect your accounts.
 3. **Notification emails (optional).** With a domain on Cloudflare, see **Settings › Notification emails** and [Configuration](#configuration).
 4. **Check it.** `npm run smoke -- https://<your-fanout>` checks the dashboard, the sign-in wall and the MCP server. With `FANOUT_SESSION` (your session cookie, `name=value`) it also authorises an MCP client and revokes it again. With `BLUESKY_HANDLE` and `BLUESKY_APP_PASSWORD` for a test account, it also publishes one post.
 
@@ -91,6 +91,8 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 
+**Coming from v2.x:** this release renamed Providers to Connectors and removed YouTube. It can't upgrade a v2 database, so deploy it fresh, with a new D1 database, and connect your Accounts again (see [the decision](docs/adr/0001-connector-name-and-fresh-deployment.md)).
+
 ## Configuration
 
 Fanout is configured with Worker variables and secrets (all set after the first deploy, in the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**) and the bindings in `wrangler.jsonc`. It checks all of them on every request and every cron run. Each **configuration problem** names the variable, says what's wrong and how to fix it, and is either:
@@ -103,8 +105,8 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 | Name | Required | Format | When it's wrong | Where Fanout reports it |
 |---|---|---|---|---|
 | `ALLOWED_EMAILS` | Yes, set after the first deploy | Email addresses separated by commas | Empty, separated by `;` or new lines, or an entry that isn't an email address: blocking, because nobody could sign in | Setup page, log |
-| `ENCRYPTION_KEY` | Yes, set after the first deploy | At least 32 random characters, from the setup page, `npm run generate-key` or `openssl rand -base64 32` | Missing: blocking. Too short: blocking on a fresh instance, a warning once Accounts or Provider Apps are saved (changing it means reconnecting them) | Setup page or banner, log |
-| `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Provider App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
+| `ENCRYPTION_KEY` | Yes, set after the first deploy | At least 32 random characters, from the setup page, `npm run generate-key` or `openssl rand -base64 32` | Missing: blocking. Too short: blocking on a fresh instance, a warning once Accounts or Connector Apps are saved (changing it means reconnecting them) | Setup page or banner, log |
+| `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Connector App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | One complete pair, GitHub or Google | The Client ID and a client secret of a GitHub OAuth App | No complete pair: blocking. Only one half set: blocking if Google isn't set up, otherwise a warning (the GitHub button is hidden). Rejected by GitHub (wrong secret or callback URL): the sign-in page says so and names both variables | Setup page or banner, sign-in page, log |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | One complete pair, GitHub or Google | The client ID and secret of a Google OAuth client of type Web application | As for GitHub | Setup page or banner, sign-in page, log |
 | `EMAIL` binding | No, for Notification emails | `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc` | Set without `EMAIL_FROM`, or the reverse: a warning, and Notification emails are off | Banner, log |
@@ -115,9 +117,9 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 
 When the sign-in app is rejected, the log also has GitHub's or Google's own error code, such as `incorrect_client_credentials` or `redirect_uri_mismatch`.
 
-## Providers
+## Connectors
 
-Each network needs its own developer app, which you create once. The dashboard's **Providers** page walks you through it with your URLs filled in. The same steps are in [docs/providers](docs/providers/README.md).
+Each network needs its own developer app, which you create once. The dashboard's **Connectors** page walks you through it with your URLs filled in. The same steps are in [docs/connectors](docs/connectors/README.md).
 
 ## Develop
 
@@ -131,18 +133,18 @@ Locally, wrangler simulates D1, R2, KV and the Durable Objects, keeping their da
 
 | Folder | What's in it |
 |---|---|
-| `worker/` | The Cloudflare Worker: API, scheduler, Providers, MCP server |
+| `worker/` | The Cloudflare Worker: API, scheduler, Connectors, MCP server |
 | `web/` | The dashboard (React, Tailwind, Vite) |
 | `shared/` | Types and constants both sides use |
 | `migrations/` | Database migrations, applied by the Worker on the first request after a deploy |
 | `scripts/` | The guided setup and `npm run generate-key` |
-| `docs/providers/` | Provider setup guides, generated from each Provider's guide data by `npm run docs` |
+| `docs/connectors/` | Connector setup guides, generated from each Connector's guide data by `npm run docs` |
 
 Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) before changing code. Every source file starts with the license header in section 8 of the standards.
 
 ## Contributing
 
-Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. The Provider docs are generated: after changing a Provider's guide, run `npm run docs`, or the tests fail. Contributions are accepted under the same AGPL-3.0 license.
+Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. The Connector docs are generated: after changing a Connector's guide, run `npm run docs`, or the tests fail. Contributions are accepted under the same AGPL-3.0 license.
 
 Releases: **Actions › Promote to release › Run workflow** fast-forwards the `release` branch to `main` (or to a tag such as `v2.0`). The project's own Cloudflare deployment builds from `release`, so merging to `main` no longer deploys it. Forks deployed with the button still build from `main`.
 

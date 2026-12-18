@@ -2,22 +2,22 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Runs one Step of one Delivery. The scheduler, not the Provider, owns never-post-twice: a Step's
+ * Runs one Step of one Delivery. The scheduler, not the Connector, owns never-post-twice: a Step's
  * outcome is saved in the Delivery's own storage (the journal) before it is written to D1, and a saved
  * outcome is recorded again instead of calling the network again.
  */
-import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
+import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId, ConnectorId } from "../../shared/domain";
 import { toWallTime } from "../../shared/wall-time";
 import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
-import { readAppCredentials } from "../accounts/provider-app-store";
+import { readAppCredentials } from "../accounts/connector-app-store";
 import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import { KeyMismatchError } from "../config/key-check";
 import type { Env } from "../env";
-import type { StepResult } from "../provider";
+import type { StepResult } from "../connector";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
 import { createMediaHandles, listMediaRows } from "../media/media-store";
-import { findProvider } from "../providers/registry";
+import { findConnector } from "../connectors/registry";
 import { raiseNotification } from "../notifications/notification-store";
 import { readSetting } from "../settings";
 import { RETRY_POLICY } from "../scheduler";
@@ -50,7 +50,7 @@ export interface StepJournal {
   load(): Promise<StepOutcome | undefined>;
   save(outcome: StepOutcome): Promise<void>;
   clear(): Promise<void>;
-  /** Calls the Provider sent at most once in this attempt (see runOnce). */
+  /** Calls the Connector sent at most once in this attempt (see runOnce). */
   calls: GuardedCallStore;
 }
 
@@ -81,7 +81,7 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
            WHERE id = ? AND status IN ('pending', 'postponed') AND (SELECT status FROM posts WHERE posts.id = deliveries.post_id) IN ('scheduled', 'publishing')`,
         ).bind(now, delivery.id),
         // The attempt's post counts against the Budget now; released if the attempt fails.
-        reservePost(env.DB, delivery.provider_id as ProviderId, delivery.account_id as AccountId, delivery.id, now),
+        reservePost(env.DB, delivery.connector_id as ConnectorId, delivery.account_id as AccountId, delivery.id, now),
         // The first Delivery to start moves a scheduled Post to publishing; say so once.
         env.DB.prepare(
           `INSERT INTO post_events (post_id, delivery_id, type, message, created_at)
@@ -95,7 +95,7 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
     }
     outcome = await attemptStep(env, delivery, stepNumber, journal.calls).catch((error: unknown): StepOutcome => {
       if (!(error instanceof KeyMismatchError)) throw error;
-      const target = findProvider(delivery.provider_id)?.name ?? delivery.provider_id;
+      const target = findConnector(delivery.connector_id)?.name ?? delivery.connector_id;
       return { result: createErrorResult(error.message), at: Date.now(), target, isKeyMismatch: true };
     });
     await journal.save(outcome);
@@ -105,21 +105,21 @@ export async function runDeliveryStep(env: Env, deliveryId: DeliveryId, stepNumb
   return next;
 }
 
-/** Calls the Provider for one Step. Failures to read our own data throw; the Provider's never do. */
+/** Calls the Connector for one Step. Failures to read our own data throw; the Connector's never do. */
 async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, calls: GuardedCallStore): Promise<StepOutcome> {
-  const provider = findProvider(delivery.provider_id);
+  const connector = findConnector(delivery.connector_id);
   const post = await findPostRow(env.DB, delivery.post_id as PostId);
   let account = await readAccountRecord(env, delivery.account_id as AccountId);
-  const target = `${provider?.name ?? delivery.provider_id} · ${account?.label ?? "a disconnected account"}`;
+  const target = `${connector?.name ?? delivery.connector_id} · ${account?.label ?? "a disconnected account"}`;
   const fail = (message: string): StepOutcome => ({ result: createErrorResult(message), at: Date.now(), target });
   if (!post) return fail("The post was deleted.");
-  if (!provider) return fail(`Fanout no longer supports ${delivery.provider_id}.`);
+  if (!connector) return fail(`Fanout no longer supports ${delivery.connector_id}.`);
   if (!account) return fail("This account was disconnected.");
   // Renew a login that is about to expire first, through the Account's object so it happens once.
-  if (isRenewalDue(provider, account.tokens, Date.now())) {
+  if (isRenewalDue(connector, account.tokens, Date.now())) {
     const renewal = await requestRenewal(env, account.id);
     if (renewal === "needs_reconnect") {
-      return { result: createErrorResult(`${provider.name} needs you to reconnect this account.`, { needsReconnect: true }), at: Date.now(), target };
+      return { result: createErrorResult(`${connector.name} needs you to reconnect this account.`, { needsReconnect: true }), at: Date.now(), target };
     }
     if (renewal === "renewed") account = (await readAccountRecord(env, account.id)) ?? account;
   }
@@ -130,19 +130,19 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
   if (mediaRows.some((m) => m.deleted_at !== null)) return fail("The post's media was deleted, so it can't be posted again. Duplicate the post and attach the files again.");
   // Networks that fetch media themselves need a public address: the one recorded from signed-in visits.
   const media = await createMediaHandles(env, mediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
-  const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
-  const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
+  const options = (JSON.parse(post.options_by_connector) as Record<string, JsonObject>)[connector.id] ?? {};
+  const text = (JSON.parse(post.text_by_connector) as Record<string, string>)[connector.id]?.trim() || post.text;
   let result = await runStep(
-    provider,
+    connector,
     {
-      app: await readAppCredentials(env, provider),
+      app: await readAppCredentials(env, connector),
       account,
       fetch: (input, init) => fetch(input, init),
-      runOnce: createRunOnce(calls, provider.name),
+      runOnce: createRunOnce(calls, connector.name),
       saveTokens: async (tokens) => {
         account.tokens = tokens;
         try {
-          await saveAccountTokens(env, account.id, tokens, findReconnectAt(provider, tokens));
+          await saveAccountTokens(env, account.id, tokens, findReconnectAt(connector, tokens));
         } catch (error) {
           // Publish with the new login anyway; the next Step renews again if it must.
           console.error(`Couldn't save renewed tokens for account ${account.id}:`, error);
@@ -150,10 +150,10 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
       },
       now: () => Date.now(),
     },
-    { text, media, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
+    { text, media, options: connector.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
   );
   if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
-    result = createErrorResult(`${provider.name} kept processing for too long. Try again later.`);
+    result = createErrorResult(`${connector.name} kept processing for too long. Try again later.`);
   }
   return { result, at: Date.now(), target };
 }
@@ -163,7 +163,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
   const db = env.DB;
   const postId = delivery.post_id as PostId;
   const deliveryId = delivery.id as DeliveryId;
-  const spending = recordSpending(db, delivery.provider_id as ProviderId, delivery.account_id as AccountId, deliveryId, result.spent, at);
+  const spending = recordSpending(db, delivery.connector_id as ConnectorId, delivery.account_id as AccountId, deliveryId, result.spent, at);
   switch (result.kind) {
     case "done":
       await db.batch([
@@ -193,7 +193,7 @@ async function recordOutcome(env: Env, delivery: DeliveryRow, { result, at, targ
       if (result.isRetryable && !result.needsReconnect && !isManual && policyDelayMs !== undefined) {
         // Longer if the network asked for it.
         const delayMs = Math.max(policyDelayMs, result.retryAfterMs ?? 0);
-        // The retry resumes from the last saved state (an upload continues where it stopped): Providers
+        // The retry resumes from the last saved state (an upload continues where it stopped): Connectors
         // confirm what that state says before acting on it, as after a crash.
         await db.batch([
           db
@@ -265,24 +265,24 @@ export async function abandonDelivery(env: Env, deliveryId: DeliveryId, message:
  * does, saying why. Returns when to look again, or null when it fits.
  */
 async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number): Promise<NextStep | null> {
-  const provider = findProvider(delivery.provider_id);
-  if (!provider || (provider.rateLimits.length === 0 && !provider.readAllowance)) return null;
+  const connector = findConnector(delivery.connector_id);
+  if (!connector || (connector.rateLimits.length === 0 && !connector.readAllowance)) return null;
   const accountId = delivery.account_id as AccountId;
-  if (provider.readAllowance) {
+  if (connector.readAllowance) {
     // A changed key fails the Delivery when it runs, with that reason.
     const account = await readAccountRecord(env, accountId).catch((error: unknown) => {
       if (error instanceof KeyMismatchError) return null;
       throw error;
     });
-    if (account) await refreshNetworkAllowance(env.DB, provider, { app: await readAppCredentials(env, provider), account, fetch: (input, init) => fetch(input, init) }, now);
+    if (account) await refreshNetworkAllowance(env.DB, connector, { app: await readAppCredentials(env, connector), account, fetch: (input, init) => fetch(input, init) }, now);
   }
-  const fit = await findEarliestFit(env.DB, provider, accountId, { post: 1 }, now);
+  const fit = await findEarliestFit(env.DB, connector, accountId, { post: 1 }, now);
   if (fit.earliestAt <= now) return null;
 
   const timeZone = (await readSetting(env.DB, "timezone")) ?? "UTC";
   const [day, time] = toWallTime(fit.earliestAt, timeZone).split("T");
   const when = day === toWallTime(now, timeZone).split("T")[0] ? `${time} ${timeZone}` : `${day} ${time} ${timeZone}`;
-  const limitName = fit.blockingLimit ? `${provider.name}'s ${describeLimitWindow(fit.blockingLimit)} limit` : `${provider.name}'s limit`;
+  const limitName = fit.blockingLimit ? `${connector.name}'s ${describeLimitWindow(fit.blockingLimit)} limit` : `${connector.name}'s limit`;
   const reason = `${limitName} is used up; it posts at ${when}.`;
   const postId = delivery.post_id as PostId;
   const isNewWait = delivery.status !== "postponed" || delivery.run_at !== fit.earliestAt;

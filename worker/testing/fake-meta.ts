@@ -5,7 +5,7 @@
  * A fake Meta container API (Threads, Instagram): containers that process (videos take one extra
  * check), a publish that marks its container PUBLISHED, permalinks, and the publishing limit.
  */
-import type { Routes } from "./provider-contract";
+import type { Routes } from "./connector-contract";
 
 /** How one network names its container API. */
 export interface FakeContainerApiShape {

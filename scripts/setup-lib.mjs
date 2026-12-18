@@ -52,7 +52,7 @@ export function parseEmailList(text) {
 
 /**
  * Which secrets to write. ENCRYPTION_KEY is written only when the Worker has none: replacing it makes
- * every stored token and Provider App secret unreadable. ALLOWED_EMAILS is written when emails were typed, kept
+ * every stored token and Connector App secret unreadable. ALLOWED_EMAILS is written when emails were typed, kept
  * when none were typed on a re-run, and required on a first setup.
  * @param {{ existingSecretNames: Set<string> | null; typedEmails: string }} input
  * @returns {{ ok: false; reason: "secrets_unreadable" | "emails_needed" } | { ok: true; allowedEmails: "typed" | "keep"; encryptionKey: "generate" | "keep" }}

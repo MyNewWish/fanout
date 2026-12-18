@@ -5,8 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, PostDetail } from "../../shared/api";
 import type { BudgetCheck } from "../../shared/domain";
-import type { RateLimit } from "../../shared/provider-data";
-import { blueskyProvider } from "../providers/bluesky/bluesky";
+import type { RateLimit } from "../../shared/connector-data";
+import { blueskyConnector } from "../connectors/bluesky/bluesky";
 import { answerBluesky } from "../testing/fake-bluesky";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 
@@ -19,11 +19,11 @@ const SOURCE = "https://docs.bsky.app/docs/advanced-guides/rate-limits";
 let world: PostingHarness;
 let ana: AccountSummary;
 let bo: AccountSummary;
-const declaredLimits = blueskyProvider.rateLimits;
+const declaredLimits = blueskyConnector.rateLimits;
 
 /** Replaces Bluesky's declared limits with small ones for this test. */
 function limitBluesky(limits: RateLimit[]) {
-  blueskyProvider.rateLimits = limits;
+  blueskyConnector.rateLimits = limits;
 }
 
 beforeEach(async () => {
@@ -34,7 +34,7 @@ beforeEach(async () => {
   bo = await world.connectBluesky("bo.bsky.social");
 });
 afterEach(() => {
-  blueskyProvider.rateLimits = declaredLimits;
+  blueskyConnector.rateLimits = declaredLimits;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -107,7 +107,7 @@ describe("a rolling limit", () => {
     const accounts = await listAccounts();
 
     expect(accounts.find((a) => a.id === ana.id)?.budgets).toEqual([
-      { providerId: "bluesky", accountId: ana.id, action: "post", limit: 2, usedCount: 1, remainingCount: 1, resetAt: START_AT + HOUR_MS, source: "declared" },
+      { connectorId: "bluesky", accountId: ana.id, action: "post", limit: 2, usedCount: 1, remainingCount: 1, resetAt: START_AT + HOUR_MS, source: "declared" },
     ]);
     expect(accounts.find((a) => a.id === bo.id)?.budgets[0]).toMatchObject({ usedCount: 0, remainingCount: 2 });
   });

@@ -1,6 +1,6 @@
 # Remove YouTube, then rename Provider to Connector
 
-Status: needs-triage
+Status: resolved
 
 ## Question
 
@@ -65,4 +65,8 @@ Step 0 (remove YouTube) as its own commit with `npm run check` green. Then renam
 
 ## Open questions
 
-- `Connector App` vs `Developer App` for Provider App? "Developer App" matches what each network's console calls it.
+- ~~`Connector App` vs `Developer App`~~: chose **Connector App** so the rename stays one-to-one. To switch later, rename `ConnectorApp`/`connector_apps` and the UI copy.
+
+## Comments
+
+2026-12-18: done on `investigate/provider-to-connector`: YouTube removed (0d64a5d), then the rename. Migrations 0003/0004/0007 were edited in place for the fresh deployment (ADR 0001). Left as they were: `.scratch/` history, `docs/how-*` history, the `v2.0-providers.png` file name, sign-in providers and `workers-oauth-provider`. `npm run check` passes.

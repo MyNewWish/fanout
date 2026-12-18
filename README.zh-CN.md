@@ -72,7 +72,7 @@ npm run setup
 
 1. **密钥。** 打开你的 Fanout 网址。配置完成之前，它会显示一个设置页面，列出缺少的内容。在 Cloudflare 控制台的 **Workers & Pages › fanout › Settings › Variables and Secrets** 下添加以下变量。`ENCRYPTION_KEY` 和登录应用的密钥（`AUTH_GITHUB_SECRET` 或 `AUTH_GOOGLE_SECRET`）选择 **Type: Secret**，让它们保持隐藏；其他的可以选 **Text**。重新部署时两种都会保留：
    - **`ALLOWED_EMAILS`**：允许登录的邮箱，用英文逗号分隔（不要用分号或换行）。
-   - **`ENCRYPTION_KEY`**：至少 32 个字符的随机密钥。它保护所有已保存的登录和平台应用（Provider App）密钥，并为媒体链接签名。设置页面会在浏览器里生成一个，并提供**复制**按钮。克隆仓库后，`npm run generate-key` 也能生成（任何操作系统），或者用 `openssl rand -base64 32`。请妥善保管：以后更换它，意味着要重新连接每个账号、重新保存每个平台应用。如果误改了，把旧密钥放回去就能恢复一切。
+   - **`ENCRYPTION_KEY`**：至少 32 个字符的随机密钥。它保护所有已保存的登录和平台应用（Connector App）密钥，并为媒体链接签名。设置页面会在浏览器里生成一个，并提供**复制**按钮。克隆仓库后，`npm run generate-key` 也能生成（任何操作系统），或者用 `openssl rand -base64 32`。请妥善保管：以后更换它，意味着要重新连接每个账号、重新保存每个平台应用。如果误改了，把旧密钥放回去就能恢复一切。
    - **登录应用**：设置页面会显示准确的回调地址，以及创建 GitHub 或 Google 登录应用的步骤。把它的 ID 和密钥保存为 `AUTH_GITHUB_ID` 和 `AUTH_GITHUB_SECRET`（或 `AUTH_GOOGLE_ID` 和 `AUTH_GOOGLE_SECRET`）。
 
    在 `ALLOWED_EMAILS`、`ENCRYPTION_KEY` 和登录应用都设置好之前，任何人都无法登录：新实例默认是锁定的，而不是开放的。
@@ -90,6 +90,8 @@ npm run setup
 - **`The KV Namespace "fanout-oauth-kv" already exists`**：首次部署在创建命名空间之后、上传 Worker 之前失败了，所以重试时无法判断这个命名空间是自己的。在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），或者运行 `npx wrangler kv namespace delete --namespace-id <它的 id>`，然后重试。不要把它的 ID 写进 `wrangler.jsonc`。成功部署一次之后，就不会再出现这个问题。
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。
+
+**从 v2.x 升级：** 这个版本把 Provider 改名为 Connector（连接器），并移除了 YouTube。它无法升级 v2 的数据库，所以需要用新的 D1 数据库重新部署，再重新连接你的账号（见[这项决定](docs/adr/0001-connector-name-and-fresh-deployment.md)）。
 
 ## 配置
 
@@ -117,7 +119,7 @@ Fanout 通过 Worker 变量和密钥（都在首次部署后，于 Cloudflare �
 
 ## 平台
 
-每个平台都需要你自己的开发者应用，只需创建一次。管理后台的**平台**页面会一步步引导你，并已填好你的网址。同样的步骤也在 [docs/providers](docs/providers/README.md) 中（英文）。
+每个平台都需要你自己的开发者应用，只需创建一次。管理后台的**平台**页面会一步步引导你，并已填好你的网址。同样的步骤也在 [docs/connectors](docs/connectors/README.md) 中（英文）。
 
 ## 开发
 
@@ -131,12 +133,12 @@ npm run check                    # 类型检查、测试、构建和试运行打
 
 | 目录 | 内容 |
 |---|---|
-| `worker/` | Cloudflare Worker：API、调度器、各平台实现（Provider）、MCP 服务器 |
+| `worker/` | Cloudflare Worker：API、调度器、各平台实现（Connector）、MCP 服务器 |
 | `web/` | 管理后台（React、Tailwind、Vite） |
 | `shared/` | 前后端共用的类型和常量 |
 | `migrations/` | 数据库迁移，部署后的第一个请求时由 Worker 执行 |
 | `scripts/` | 引导式部署和 `npm run generate-key` |
-| `docs/providers/` | 平台配置指南，由 `npm run docs` 根据各平台的指南数据生成 |
+| `docs/connectors/` | 平台配置指南，由 `npm run docs` 根据各平台的指南数据生成 |
 
 修改代码前请阅读 [CODING_STANDARDS.md](CODING_STANDARDS.md) 和 [GLOSSARY.md](GLOSSARY.md)（英文）。每个源文件都以规范第 8 节中的许可证头开头。
 

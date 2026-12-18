@@ -4,18 +4,18 @@
 /**
  * Checks and saves Posts: new ones, and edits to drafts and scheduled ones. The dashboard and MCP
  * both use it. A draft may be unfinished; anything that will publish is checked against every chosen
- * Account's Provider.
+ * Account's Connector.
  */
 import type { ApiErrorCode, PostDetail, PostInput } from "../../shared/api";
 import { findMediaProblems } from "../../shared/check-media";
 import { countText } from "../../shared/count-text";
-import type { AccountId, DeliveryId, JsonObject, MediaId, PostId, ProviderId, Schedule } from "../../shared/domain";
+import type { AccountId, DeliveryId, JsonObject, MediaId, PostId, ConnectorId, Schedule } from "../../shared/domain";
 import { findAccount } from "../accounts/account-store";
 import type { Env } from "../env";
 import { createId } from "../ids";
 import { copyMedia, listMediaRows, toMediaFacts } from "../media/media-store";
-import type { AnyProvider } from "../provider";
-import { findProvider } from "../providers/registry";
+import type { AnyConnector } from "../connector";
+import { findConnector } from "../connectors/registry";
 import { armDelivery, cancelDelivery } from "../scheduler/delivery-alarm";
 import { addPostEvent, listDeliveryIds, readPostDetail } from "./post-store";
 
@@ -38,7 +38,7 @@ const MAX_SCHEDULE_AHEAD_MS = 366 * 86_400_000;
 /** Why a Post was refused, in the API's terms. */
 export class PostRejectedError extends Error {
   constructor(
-    readonly code: Extract<ApiErrorCode, "validation" | "needs_reconnect" | "provider_app_missing" | "conflict" | "not_found" | "media_deleted">,
+    readonly code: Extract<ApiErrorCode, "validation" | "needs_reconnect" | "connector_app_missing" | "conflict" | "not_found" | "media_deleted">,
     message: string,
     readonly field?: string,
   ) {
@@ -49,10 +49,10 @@ export class PostRejectedError extends Error {
 /** A checked Post, ready to save. */
 interface CheckedPost {
   text: string;
-  textByProvider: Partial<Record<ProviderId, string>>;
-  optionsByProvider: Partial<Record<ProviderId, JsonObject>>;
+  textByConnector: Partial<Record<ConnectorId, string>>;
+  optionsByConnector: Partial<Record<ConnectorId, JsonObject>>;
   mediaIds: MediaId[];
-  targets: { accountId: AccountId; provider: AnyProvider }[];
+  targets: { accountId: AccountId; connector: AnyConnector }[];
   schedule: Schedule;
 }
 
@@ -84,7 +84,7 @@ async function checkMedia(env: Env, value: unknown, postId: PostId | null) {
   return rows.map(toMediaFacts);
 }
 
-/** Checks a Post against every chosen Account's Provider. Throws PostRejectedError. */
+/** Checks a Post against every chosen Account's Connector. Throws PostRejectedError. */
 async function checkPostInput(env: Env, input: PostInput, now: number, postId: PostId | null): Promise<CheckedPost> {
   if (!isPlainObject(input)) throw new PostRejectedError("validation", "Send the post as a JSON object.");
   const schedule = checkSchedule(input.schedule, now);
@@ -98,48 +98,48 @@ async function checkPostInput(env: Env, input: PostInput, now: number, postId: P
   if (accountIds.length === 0 && !isDraft) throw new PostRejectedError("validation", "Choose at least one account.", "accountIds");
   if (accountIds.length > MAX_ACCOUNT_COUNT) throw new PostRejectedError("validation", `Choose at most ${MAX_ACCOUNT_COUNT} accounts.`, "accountIds");
 
-  const textByProvider = isPlainObject(input.textByProvider) ? (input.textByProvider as Partial<Record<ProviderId, string>>) : {};
-  const rawOptions = isPlainObject(input.optionsByProvider) ? input.optionsByProvider : {};
-  const optionsByProvider: Partial<Record<ProviderId, JsonObject>> = {};
+  const textByConnector = isPlainObject(input.textByConnector) ? (input.textByConnector as Partial<Record<ConnectorId, string>>) : {};
+  const rawOptions = isPlainObject(input.optionsByConnector) ? input.optionsByConnector : {};
+  const optionsByConnector: Partial<Record<ConnectorId, JsonObject>> = {};
   const targets: CheckedPost["targets"] = [];
-  const checkedProviders = new Set<ProviderId>();
+  const checkedConnectors = new Set<ConnectorId>();
 
   for (const accountId of accountIds) {
     const account = await findAccount(env.DB, accountId);
-    const provider = account ? findProvider(account.providerId) : null;
-    if (!account || !provider) throw new PostRejectedError("validation", "One of the chosen accounts no longer exists. Reload and choose again.", "accountIds");
+    const connector = account ? findConnector(account.connectorId) : null;
+    if (!account || !connector) throw new PostRejectedError("validation", "One of the chosen accounts no longer exists. Reload and choose again.", "accountIds");
     if (account.status === "needs_reconnect" && !isDraft) {
-      throw new PostRejectedError("needs_reconnect", `Reconnect ${provider.name} · ${account.label} before posting to it.`, "accountIds");
+      throw new PostRejectedError("needs_reconnect", `Reconnect ${connector.name} · ${account.label} before posting to it.`, "accountIds");
     }
-    targets.push({ accountId, provider });
-    if (checkedProviders.has(provider.id)) continue;
-    checkedProviders.add(provider.id);
+    targets.push({ accountId, connector });
+    if (checkedConnectors.has(connector.id)) continue;
+    checkedConnectors.add(connector.id);
 
-    const parsed = provider.options.safeParse(rawOptions[provider.id] ?? {});
+    const parsed = connector.options.safeParse(rawOptions[connector.id] ?? {});
     if (!parsed.success) {
       if (isDraft) {
         // A draft keeps what was typed; it is checked when it is scheduled.
-        if (isPlainObject(rawOptions[provider.id])) optionsByProvider[provider.id] = rawOptions[provider.id] as JsonObject;
+        if (isPlainObject(rawOptions[connector.id])) optionsByConnector[connector.id] = rawOptions[connector.id] as JsonObject;
         continue;
       }
       const issue = parsed.error.issues[0];
-      throw new PostRejectedError("validation", `${provider.name}: ${issue?.message ?? "these options aren't valid."}`, `optionsByProvider.${provider.id}.${issue?.path.join(".") ?? ""}`);
+      throw new PostRejectedError("validation", `${connector.name}: ${issue?.message ?? "these options aren't valid."}`, `optionsByConnector.${connector.id}.${issue?.path.join(".") ?? ""}`);
     }
-    optionsByProvider[provider.id] = parsed.data as JsonObject;
+    optionsByConnector[connector.id] = parsed.data as JsonObject;
     if (isDraft) continue;
 
-    const providerText = textByProvider[provider.id]?.trim() || text;
-    const length = countText(providerText, provider.content.charCount);
-    const textField = textByProvider[provider.id] ? `textByProvider.${provider.id}` : "text";
-    if (length > provider.content.maxChars) {
-      throw new PostRejectedError("validation", `${provider.name} allows ${provider.content.maxChars.toLocaleString("en")} characters; this is ${length.toLocaleString("en")}.`, textField);
+    const connectorText = textByConnector[connector.id]?.trim() || text;
+    const length = countText(connectorText, connector.content.charCount);
+    const textField = textByConnector[connector.id] ? `textByConnector.${connector.id}` : "text";
+    if (length > connector.content.maxChars) {
+      throw new PostRejectedError("validation", `${connector.name} allows ${connector.content.maxChars.toLocaleString("en")} characters; this is ${length.toLocaleString("en")}.`, textField);
     }
-    const mediaProblem = findMediaProblems(provider.name, provider.content, media)[0];
+    const mediaProblem = findMediaProblems(connector.name, connector.content, media)[0];
     if (mediaProblem) throw new PostRejectedError("validation", mediaProblem, "mediaIds");
-    const problem = provider.validatePost?.({ text: providerText, media, options: parsed.data })[0];
-    if (problem) throw new PostRejectedError("validation", problem.startsWith(provider.name) ? problem : `${provider.name}: ${problem}`, textField);
+    const problem = connector.validatePost?.({ text: connectorText, media, options: parsed.data })[0];
+    if (problem) throw new PostRejectedError("validation", problem.startsWith(connector.name) ? problem : `${connector.name}: ${problem}`, textField);
   }
-  return { text, textByProvider, optionsByProvider, mediaIds: media.map((m) => m.id), targets, schedule };
+  return { text, textByConnector, optionsByConnector, mediaIds: media.map((m) => m.id), targets, schedule };
 }
 
 /** The status, time and first events a schedule gives a Post. */
@@ -169,13 +169,13 @@ function buildSaveStatements(env: Env, postId: PostId, checked: CheckedPost, now
   const deliveryIds = checked.targets.map(() => createId<DeliveryId>("del"));
   const attachedIds = checked.mediaIds;
   const statements = [
-    ...checked.targets.map(({ accountId, provider }, position) =>
+    ...checked.targets.map(({ accountId, connector }, position) =>
       db
         .prepare(
-          `INSERT INTO deliveries (id, post_id, account_id, provider_id, position, status, attempt_count, auto_retry_count, run_at, state, updated_at)
+          `INSERT INTO deliveries (id, post_id, account_id, connector_id, position, status, attempt_count, auto_retry_count, run_at, state, updated_at)
            VALUES (?, ?, ?, ?, ?, 'pending', 0, 0, ?, '{}', ?)`,
         )
-        .bind(deliveryIds[position], postId, accountId, provider.id, position, plan.runAt ?? 0, now),
+        .bind(deliveryIds[position], postId, accountId, connector.id, position, plan.runAt ?? 0, now),
     ),
     ...plan.events.map((event) => addPostEvent(db, { postId, deliveryId: null, type: event.type, message: event.message, at: now })),
     // Attach the chosen media; on an edit, let go of files no longer chosen (cleanup deletes them later).
@@ -207,10 +207,10 @@ export async function createPost(env: Env, input: PostInput, source: PostSource,
   await db.batch([
     db
       .prepare(
-        `INSERT INTO posts (id, text, text_by_provider, options_by_provider, media_ids, status, scheduled_at, created_at, updated_at)
+        `INSERT INTO posts (id, text, text_by_connector, options_by_connector, media_ids, status, scheduled_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(postId, checked.text, JSON.stringify(checked.textByProvider), JSON.stringify(checked.optionsByProvider), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, now),
+      .bind(postId, checked.text, JSON.stringify(checked.textByConnector), JSON.stringify(checked.optionsByConnector), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, now),
     addPostEvent(db, { postId, deliveryId: null, type: "created", message: source === "mcp" ? "Created from an MCP client" : "Created from the web app", at: now }),
     ...statements,
   ]);
@@ -234,8 +234,8 @@ export async function updatePost(env: Env, postId: PostId, patch: Partial<PostIn
 
   const merged: PostInput = {
     text: patch.text ?? post.text,
-    textByProvider: patch.textByProvider ?? post.textByProvider,
-    optionsByProvider: patch.optionsByProvider ?? post.optionsByProvider,
+    textByConnector: patch.textByConnector ?? post.textByConnector,
+    optionsByConnector: patch.optionsByConnector ?? post.optionsByConnector,
     accountIds: patch.accountIds ?? current.deliveries.map((d) => d.accountId),
     mediaIds: patch.mediaIds ?? post.mediaIds,
     schedule: patch.schedule ?? (post.status === "scheduled" && post.scheduledAt !== null ? { kind: "at", at: Math.max(post.scheduledAt, now) } : { kind: "draft" }),
@@ -258,8 +258,8 @@ export async function updatePost(env: Env, postId: PostId, patch: Partial<PostIn
     await db.batch([
       db.prepare("DELETE FROM deliveries WHERE post_id = ?").bind(postId),
       db
-        .prepare("UPDATE posts SET text = ?, text_by_provider = ?, options_by_provider = ?, media_ids = ?, status = ?, scheduled_at = ?, updated_at = ? WHERE id = ?")
-        .bind(checked.text, JSON.stringify(checked.textByProvider), JSON.stringify(checked.optionsByProvider), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, postId),
+        .prepare("UPDATE posts SET text = ?, text_by_connector = ?, options_by_connector = ?, media_ids = ?, status = ?, scheduled_at = ?, updated_at = ? WHERE id = ?")
+        .bind(checked.text, JSON.stringify(checked.textByConnector), JSON.stringify(checked.optionsByConnector), JSON.stringify(checked.mediaIds), plan.status, plan.scheduledAt, now, postId),
       ...statements,
     ]);
   } catch (error) {
@@ -288,8 +288,8 @@ export async function duplicatePost(env: Env, postId: PostId, shouldCopyMedia: b
   for (const accountId of new Set(deliveries.map((d) => d.accountId))) if (await findAccount(env.DB, accountId)) existingAccountIds.push(accountId);
   const input: PostInput = {
     text: post.text,
-    textByProvider: post.textByProvider,
-    optionsByProvider: post.optionsByProvider,
+    textByConnector: post.textByConnector,
+    optionsByConnector: post.optionsByConnector,
     accountIds: existingAccountIds,
     mediaIds: copies.map((m) => m.id as MediaId),
     schedule: { kind: "draft" },

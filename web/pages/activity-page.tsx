@@ -48,10 +48,10 @@ function describeEntry(entry: ActivityEntry): string {
       return `Renamed Account${label}`;
     case "account_remove":
       return `Removed Account${label}`;
-    case "provider_app_save":
-      return `Saved the${label} Provider App`;
-    case "provider_app_remove":
-      return `Removed the${label} Provider App`;
+    case "connector_app_save":
+      return `Saved the${label} Connector App`;
+    case "connector_app_remove":
+      return `Removed the${label} Connector App`;
     case "settings_update":
       return Array.isArray(detail.settings) ? `Changed settings: ${detail.settings.join(", ")}` : "Changed settings";
     case "media_upload":
@@ -73,8 +73,8 @@ function findTargetPath(entry: ActivityEntry): string | null {
       return `/posts/${entry.target.id}`;
     case "account":
       return "/accounts";
-    case "provider_app":
-      return `/providers/${entry.target.id}`;
+    case "connector_app":
+      return `/connectors/${entry.target.id}`;
     default:
       return null;
   }

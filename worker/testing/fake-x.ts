@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** A fake X: the login, media uploads, posts, and the account's recent posts (filtered by start_time). */
-import type { Routes } from "./provider-contract";
+import type { Routes } from "./connector-contract";
 
 export const X_API = "https://api.x.com/2";
 /** The request that creates a post. */

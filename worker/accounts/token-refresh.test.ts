@@ -8,13 +8,13 @@ import type { AccountSummary, Page, PostDetail } from "../../shared/api";
 import type { Notification } from "../../shared/domain";
 import worker from "../index";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
-import { answerRenewingNetwork, renewingProvider, REVOKED_NAME_PREFIX, type RenewingNetwork } from "../testing/renewing-provider";
+import { answerRenewingNetwork, renewingConnector, REVOKED_NAME_PREFIX, type RenewingNetwork } from "../testing/renewing-connector";
 
-vi.mock("../providers/registry", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../providers/registry")>();
-  const { renewingProvider: provider } = await import("../testing/renewing-provider");
-  const providers = [...original.PROVIDERS, provider];
-  return { ...original, PROVIDERS: providers, findProvider: (id: string) => providers.find((p) => p.id === id) ?? null };
+vi.mock("../connectors/registry", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../connectors/registry")>();
+  const { renewingConnector: connector } = await import("../testing/renewing-connector");
+  const connectors = [...original.CONNECTORS, connector];
+  return { ...original, CONNECTORS: connectors, findConnector: (id: string) => connectors.find((p) => p.id === id) ?? null };
 });
 
 const MINUTE_MS = 60_000;
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 async function connect(name: string, canRenew = true): Promise<AccountSummary> {
-  const { body } = await world.call<{ accounts: AccountSummary[] }>("POST", `/api/providers/${renewingProvider.id}/connect`, { values: { name, canRenew: canRenew ? "yes" : "no" } });
+  const { body } = await world.call<{ accounts: AccountSummary[] }>("POST", `/api/connectors/${renewingConnector.id}/connect`, { values: { name, canRenew: canRenew ? "yes" : "no" } });
   return body.accounts[0]!;
 }
 

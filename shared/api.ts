@@ -27,10 +27,10 @@ import type {
   PostEvent,
   PostId,
   PostStatus,
-  ProviderId,
+  ConnectorId,
   Schedule,
 } from "./domain";
-import type { ComposerHints, ContentLimits, Field, FieldValues, RateLimit, SetupGuide } from "./provider-data";
+import type { ComposerHints, ContentLimits, Field, FieldValues, RateLimit, SetupGuide } from "./connector-data";
 
 // ---------- errors ----------
 
@@ -42,7 +42,7 @@ export const API_ERROR_CODES = [
   "validation",
   "conflict",
   "rate_limited",
-  "provider_app_missing",
+  "connector_app_missing",
   "needs_reconnect",
   "media_deleted",
   "key_mismatch",
@@ -59,7 +59,7 @@ export const API_ERROR_STATUS = {
   validation: 400,
   conflict: 409,
   rate_limited: 429,
-  provider_app_missing: 409,
+  connector_app_missing: 409,
   needs_reconnect: 409,
   media_deleted: 409,
   key_mismatch: 503,
@@ -71,7 +71,7 @@ export interface ApiError {
   error: {
     code: ApiErrorCode;
     message: string;
-    /** Dotted path of the offending input, e.g. "optionsByProvider.tiktok.privacy"; null when not about one field. */
+    /** Dotted path of the offending input, e.g. "optionsByConnector.tiktok.privacy"; null when not about one field. */
     field: string | null;
   };
 }
@@ -86,26 +86,26 @@ export interface NeedsBrowser {
 
 // ---------- shapes ----------
 
-/** One Provider in a list. */
-export interface ProviderSummary {
-  id: ProviderId;
+/** One Connector in a list. */
+export interface ConnectorSummary {
+  id: ConnectorId;
   name: string;
   icon: string;
   summary: string;
-  /** True once the Provider App's required fields are saved; always true when no app is needed. */
+  /** True once the Connector App's required fields are saved; always true when no app is needed. */
   isAppConfigured: boolean;
   accountCount: number;
   content: ContentLimits;
-  /** The Provider's options as JSON Schema, for generating the composer's fields. */
+  /** The Connector's options as JSON Schema, for generating the composer's fields. */
   optionsSchema: JsonObject;
   /** True when the composer must load each Account's hints before posting (TikTok's creator info). */
   hasComposerHints: boolean;
-  /** Dashboard page that sets the Provider up and connects Accounts. */
+  /** Dashboard page that sets the Connector up and connects Accounts. */
   setupUrl: string;
 }
 
-/** Everything the setup wizard and composer need about one Provider. */
-export interface ProviderDetail extends ProviderSummary {
+/** Everything the setup wizard and composer need about one Connector. */
+export interface ConnectorDetail extends ConnectorSummary {
   guide: SetupGuide;
   appFields: Field[];
   /** Saved values of non-secret fields, so the form can show them. */
@@ -114,7 +114,7 @@ export interface ProviderDetail extends ProviderSummary {
   savedSecretKeys: string[];
   connectKind: "oauth" | "credentials";
   credentialFields: Field[];
-  /** Where the network must redirect after sign-in; null for credential Providers. */
+  /** Where the network must redirect after sign-in; null for credential Connectors. */
   callbackUrl: string | null;
   rateLimits: RateLimit[];
 }
@@ -128,7 +128,7 @@ export interface AccountSummary extends Account {
 
 /** One Post in a list. */
 export interface PostSummary extends Post {
-  deliveries: Pick<Delivery, "id" | "accountId" | "providerId" | "status" | "url">[];
+  deliveries: Pick<Delivery, "id" | "accountId" | "connectorId" | "status" | "url">[];
   thumbnailUrls: string[];
 }
 
@@ -184,7 +184,7 @@ export interface Bootstrap {
   user: { email: string };
   instanceUrl: string;
   settings: Settings;
-  providers: ProviderSummary[];
+  connectors: ConnectorSummary[];
   accounts: AccountSummary[];
   unreadNotificationCount: number;
   /** Every configuration problem, warnings included; only signed-in users see these. */
@@ -194,10 +194,10 @@ export interface Bootstrap {
 /** What a caller sends to create a Post; also the fields a change may send. */
 export interface PostInput {
   text: string;
-  textByProvider?: Partial<Record<ProviderId, string>>;
+  textByConnector?: Partial<Record<ConnectorId, string>>;
   accountIds: AccountId[];
   mediaIds?: MediaId[];
-  optionsByProvider?: Partial<Record<ProviderId, JsonObject>>;
+  optionsByConnector?: Partial<Record<ConnectorId, JsonObject>>;
   schedule: Schedule;
 }
 
@@ -222,8 +222,8 @@ export const ACTIVITY_ACTIONS = [
   "account_connect",
   "account_update",
   "account_remove",
-  "provider_app_save",
-  "provider_app_remove",
+  "connector_app_save",
+  "connector_app_remove",
   "settings_update",
   "media_upload",
   "mcp_client_approve",
@@ -239,7 +239,7 @@ export const ACTIVITY_VIAS = ["dashboard", "mcp"] as const;
 export type ActivityVia = (typeof ACTIVITY_VIAS)[number];
 
 /** What kind of thing an Activity entry is about. */
-export const ACTIVITY_TARGET_KINDS = ["post", "account", "provider_app", "settings", "media", "mcp_client"] as const;
+export const ACTIVITY_TARGET_KINDS = ["post", "account", "connector_app", "settings", "media", "mcp_client"] as const;
 /** What kind of thing an Activity entry is about. */
 export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
 
@@ -385,13 +385,13 @@ export interface ApiRoutes {
 
   // signed in
   "GET /api/bootstrap": Route<{ res: Bootstrap }>;
-  "GET /api/providers": Route<{ res: ProviderSummary[] }>;
-  "GET /api/providers/:providerId": Route<{ params: { providerId: ProviderId }; res: ProviderDetail }>;
-  "PUT /api/providers/:providerId/app": Route<{ params: { providerId: ProviderId }; body: { values: FieldValues }; res: ProviderDetail }>;
-  "DELETE /api/providers/:providerId/app": Route<{ params: { providerId: ProviderId }; res: NoContent }>;
-  /** OAuth Providers return a URL to send the browser to; credential Providers connect at once. Error: provider_app_missing. */
-  "POST /api/providers/:providerId/connect": Route<{
-    params: { providerId: ProviderId };
+  "GET /api/connectors": Route<{ res: ConnectorSummary[] }>;
+  "GET /api/connectors/:connectorId": Route<{ params: { connectorId: ConnectorId }; res: ConnectorDetail }>;
+  "PUT /api/connectors/:connectorId/app": Route<{ params: { connectorId: ConnectorId }; body: { values: FieldValues }; res: ConnectorDetail }>;
+  "DELETE /api/connectors/:connectorId/app": Route<{ params: { connectorId: ConnectorId }; res: NoContent }>;
+  /** OAuth Connectors return a URL to send the browser to; credential Connectors connect at once. Error: connector_app_missing. */
+  "POST /api/connectors/:connectorId/connect": Route<{
+    params: { connectorId: ConnectorId };
     body: { values?: FieldValues; reconnectAccountId?: AccountId };
     res: { redirectUrl: string } | { accounts: AccountSummary[] };
   }>;
@@ -406,10 +406,10 @@ export interface ApiRoutes {
   "POST /api/budgets/check": Route<{ body: { accountIds: AccountId[]; at: Millis }; res: BudgetCheck[] }>;
 
   "GET /api/posts": Route<{
-    query: { status?: PostStatus; accountId?: AccountId; providerId?: ProviderId; search?: string; cursor?: string; limit?: number };
+    query: { status?: PostStatus; accountId?: AccountId; connectorId?: ConnectorId; search?: string; cursor?: string; limit?: number };
     res: Page<PostSummary>;
   }>;
-  /** Errors: validation, provider_app_missing, needs_reconnect. */
+  /** Errors: validation, connector_app_missing, needs_reconnect. */
   "POST /api/posts": Route<{ body: PostInput; res: PostDetail }>;
   "GET /api/posts/:postId": Route<{ params: { postId: PostId }; res: PostDetail }>;
   /** Only drafts and scheduled Posts. Error: conflict once publishing has started. */

@@ -14,17 +14,17 @@ beforeEach(async () => {
   world = await createPostingHarness();
   fakeLinkedIn.reset();
   for (const [route, handler] of Object.entries(fakeLinkedIn.routes)) world.network.on(route, handler);
-  await world.call("PUT", "/api/providers/linkedin_pages/app", { values: { clientId: "77pagesapp", clientSecret: "li-pages-secret" } });
+  await world.call("PUT", "/api/connectors/linkedin_pages/app", { values: { clientId: "77pagesapp", clientSecret: "li-pages-secret" } });
 });
 afterEach(() => vi.unstubAllGlobals());
 
 async function connect(): Promise<{ headers: Headers }> {
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/linkedin_pages/connect", {});
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/linkedin_pages/connect", {});
   return world.call("GET", `/oauth/linkedin_pages/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
 }
 
 it("asks for the Community Management permissions to list Pages and post as them", async () => {
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/linkedin_pages/connect", {});
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/linkedin_pages/connect", {});
 
   const scopes = new URL(body.redirectUrl).searchParams.get("scope")?.split(" ");
 
@@ -42,7 +42,7 @@ it("connects every Page the member administers and posts to each as the company"
   const connected = new URL(callback.headers.get("location") ?? "", "https://f.example").searchParams.get("connected");
 
   expect(connected?.split(", ").sort()).toEqual(["Rye & Co Bakery", "Rye & Co Café"]);
-  expect(pages.map((p) => [p.providerId, p.label, p.avatarUrl]).sort()).toEqual([
+  expect(pages.map((p) => [p.connectorId, p.label, p.avatarUrl]).sort()).toEqual([
     ["linkedin_pages", "Rye & Co Bakery", "https://media.licdn.com/dms/image/C4D0BAQE6V6rj/logo"],
     ["linkedin_pages", "Rye & Co Café", null],
   ]);

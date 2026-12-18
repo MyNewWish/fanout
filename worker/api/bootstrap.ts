@@ -9,7 +9,7 @@ import type { Env } from "../env";
 import { listAccounts, toAccountSummary } from "../accounts/account-store";
 import { countUnreadNotifications } from "../notifications/notification-store";
 import { readSetting, recordInstanceUrl } from "../settings";
-import { listProviderSummaries } from "./provider-routes";
+import { listConnectorSummaries } from "./connector-routes";
 import { readMediaStorage } from "../media/storage-limit";
 
 /** The default time zone until the user picks one. */
@@ -37,7 +37,7 @@ export async function buildBootstrap(env: Env, email: string, origin: string): P
     user: { email },
     instanceUrl: origin,
     settings: await readSettings(env),
-    providers: await listProviderSummaries(env),
+    connectors: await listConnectorSummaries(env),
     accounts: await Promise.all((await listAccounts(env.DB)).map((account) => toAccountSummary(env.DB, account, Date.now()))),
     unreadNotificationCount: await countUnreadNotifications(env.DB),
     configurationProblems: await readConfigurationProblems(env),

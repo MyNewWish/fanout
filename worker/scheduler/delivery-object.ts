@@ -18,7 +18,7 @@ const DELIVERY_ID_KEY = "deliveryId";
 const STEP_NUMBER_KEY = "stepNumber";
 const OUTCOME_KEY = "outcome";
 const INFRA_FAILURE_COUNT_KEY = "infraFailureCount";
-/** Followed by the Provider's key: one guarded call. Kept until the Delivery is armed again (Retry). */
+/** Followed by the Connector's key: one guarded call. Kept until the Delivery is armed again (Retry). */
 const GUARDED_CALL_PREFIX = "call:";
 
 /** The wait after the nth consecutive failure of our own storage: doubling, capped. */

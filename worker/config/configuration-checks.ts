@@ -74,7 +74,7 @@ const checkEncryptionKey: ConfigurationCheck = async (env) => {
       buildBlockingProblem(
         "encryption_key_missing",
         "ENCRYPTION_KEY",
-        "ENCRYPTION_KEY isn't set. It protects saved logins and Provider App secrets.",
+        "ENCRYPTION_KEY isn't set. It protects saved logins and Connector App secrets.",
         `${makeKey}, then ${SECRETS_PAGE} and add it as the secret ENCRYPTION_KEY.`,
       ),
     ];
@@ -88,8 +88,8 @@ const checkEncryptionKey: ConfigurationCheck = async (env) => {
     buildWarning(
       "encryption_key_weak",
       "ENCRYPTION_KEY",
-      `${message} It protects every saved login and Provider App secret.`,
-      `${makeKey} and replace ENCRYPTION_KEY when you're ready. Changing it means reconnecting each Account and saving each Provider App again.`,
+      `${message} It protects every saved login and Connector App secret.`,
+      `${makeKey} and replace ENCRYPTION_KEY when you're ready. Changing it means reconnecting each Account and saving each Connector App again.`,
     ),
   ];
 };

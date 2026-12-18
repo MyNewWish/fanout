@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 import type { MediaId, MediaType } from "../../shared/domain";
-import type { MediaHandle } from "../provider";
+import type { MediaHandle } from "../connector";
 
 /** What a test media file looks like. */
 export interface TestMediaInput {

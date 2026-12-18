@@ -18,8 +18,8 @@ beforeEach(async () => {
   world = await createPostingHarness();
   fakeInstagram.reset();
   for (const [route, handler] of Object.entries(fakeInstagram.routes)) world.network.on(route, handler);
-  await world.call("PUT", "/api/providers/instagram/app", { values: { appId: "1234567890", appSecret: "ig-secret" } });
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/instagram/connect", {});
+  await world.call("PUT", "/api/connectors/instagram/app", { values: { appId: "1234567890", appSecret: "ig-secret" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/instagram/connect", {});
   await world.call("GET", `/oauth/instagram/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
   brand = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body[0]!;
 });
@@ -44,7 +44,7 @@ it("posts a Reel with the chosen cover, which Instagram fetches from a signed li
     text: "Shaping rye",
     mediaIds: [video.id],
     accountIds: [brand.id],
-    optionsByProvider: { instagram: { coverAtSeconds: 2 } },
+    optionsByConnector: { instagram: { coverAtSeconds: 2 } },
     schedule: { kind: "now" },
   });
 
@@ -63,12 +63,12 @@ it("refuses an option Instagram can't use, naming the field", async () => {
     text: "Shaping rye",
     mediaIds: [video.id],
     accountIds: [brand.id],
-    optionsByProvider: { instagram: { coverAtSeconds: -1 } },
+    optionsByConnector: { instagram: { coverAtSeconds: -1 } },
     schedule: { kind: "now" },
   });
 
   expect(status).toBe(400);
-  expect(body.error.field).toBe("optionsByProvider.instagram.coverAtSeconds");
+  expect(body.error.field).toBe("optionsByConnector.instagram.coverAtSeconds");
 });
 
 it("waits when Instagram says the day's posts are used up", async () => {

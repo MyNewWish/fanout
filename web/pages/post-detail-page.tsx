@@ -193,9 +193,9 @@ function PostView({ detail, onChange }: { detail: PostDetail; onChange: () => vo
 function DeliveryLine({ delivery, isRetrying, onRetry }: { delivery: Delivery; isRetrying: boolean; onRetry: () => void }) {
   const { bootstrap } = useBootstrap();
   const { timezone } = bootstrap.settings;
-  const provider = bootstrap.providers.find((p) => p.id === delivery.providerId);
+  const connector = bootstrap.connectors.find((p) => p.id === delivery.connectorId);
   const account = bootstrap.accounts.find((a) => a.id === delivery.accountId);
-  const name = provider?.name ?? delivery.providerId;
+  const name = connector?.name ?? delivery.connectorId;
   const isMediaGone = delivery.status === "failed" && delivery.retryBlock === "media_deleted";
   const line = isMediaGone
     ? "Can't retry"
@@ -240,7 +240,7 @@ function DeliveryLine({ delivery, isRetrying, onRetry }: { delivery: Delivery; i
             )}
           </span>
           {delivery.retryBlock === "needs_reconnect" ? (
-            <Link to={`/providers/${delivery.providerId}`} className={buttonClass()}>
+            <Link to={`/connectors/${delivery.connectorId}`} className={buttonClass()}>
               Reconnect
             </Link>
           ) : !delivery.retryBlock ? (

@@ -52,7 +52,7 @@ async function seedAccountFromOlderVersion(id: string, key: string): Promise<voi
   await readSetup(); // migrates the database
   world.env.DB.sqlite
     .prepare(
-      `INSERT INTO accounts (id, provider_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
+      `INSERT INTO accounts (id, connector_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
        VALUES (?, 'bluesky', ?, 'old', 'active', ?, '{}', 0)`,
     )
     .run(id, `did:plc:${id}`, await encryptJson(key, { accessToken: "t" }));
@@ -62,7 +62,7 @@ describe("a changed ENCRYPTION_KEY", () => {
   let account: AccountSummary;
 
   beforeEach(async () => {
-    await world.call("PUT", "/api/providers/x/app", { values: X_APP });
+    await world.call("PUT", "/api/connectors/x/app", { values: X_APP });
     account = await world.connectBluesky("ana.bsky.social");
   });
 
@@ -81,7 +81,7 @@ describe("a changed ENCRYPTION_KEY", () => {
   it("makes the API answer with the key-mismatch error, not a generic one", async () => {
     world.env.ENCRYPTION_KEY = OTHER_KEY;
 
-    const { status, body } = await world.call<ApiError>("GET", "/api/providers/x");
+    const { status, body } = await world.call<ApiError>("GET", "/api/connectors/x");
 
     expect(status).toBe(503);
     expect(body.error.code).toBe("key_mismatch");
@@ -98,7 +98,7 @@ describe("a changed ENCRYPTION_KEY", () => {
     world.env.ENCRYPTION_KEY = OTHER_KEY;
 
     await readSetup();
-    await world.call("GET", "/api/providers/x");
+    await world.call("GET", "/api/connectors/x");
     await advanceTo(at + MINUTE_MS);
     await readSetup();
     world.env.ENCRYPTION_KEY = originalKey;
@@ -142,10 +142,10 @@ describe("a changed ENCRYPTION_KEY", () => {
     world.env.ENCRYPTION_KEY = originalKey;
 
     const setup = await readSetup();
-    const provider = await world.call("GET", "/api/providers/x");
+    const connector = await world.call("GET", "/api/connectors/x");
 
     expect(setup).toMatchObject({ isSignInConfigured: true, configurationProblems: [] });
-    expect(provider.status).toBe(200);
+    expect(connector.status).toBe(200);
   });
 
   it("raises a new Notification if the key stops matching again after being restored", async () => {

@@ -17,8 +17,8 @@ import { ComposerPage, EditPostPage } from "./pages/composer-page";
 import { ConnectClientPage } from "./pages/connect-client-page";
 import { PostDetailPage } from "./pages/post-detail-page";
 import { PostsPage } from "./pages/posts-page";
-import { ProviderSetupPage } from "./pages/provider-setup-page";
-import { ProvidersPage } from "./pages/providers-page";
+import { ConnectorSetupPage } from "./pages/connector-setup-page";
+import { ConnectorsPage } from "./pages/connectors-page";
 import { NotificationsPage } from "./pages/notifications-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SetupPage } from "./pages/setup-page";
@@ -41,8 +41,8 @@ export function App() {
         <Route path="/posts/:postId" element={<PostDetailPage />} />
         <Route path="/compose" element={<ComposerPage />} />
         <Route path="/posts/:postId/edit" element={<EditPostPage />} />
-        <Route path="/providers" element={<ProvidersPage />} />
-        <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
+        <Route path="/connectors" element={<ConnectorsPage />} />
+        <Route path="/connectors/:connectorId" element={<ConnectorSetupPage />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />

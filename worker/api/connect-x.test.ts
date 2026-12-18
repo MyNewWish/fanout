@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Saving a Provider App, connecting through the network's sign-in, and posting with it: X (spec, seam 1).
+// Saving a Connector App, connecting through the network's sign-in, and posting with it: X (spec, seam 1).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountSummary, ApiError, PostDetail, ProviderDetail, ProviderSummary } from "../../shared/api";
+import type { AccountSummary, ApiError, PostDetail, ConnectorDetail, ConnectorSummary } from "../../shared/api";
 import { createFakeX, X_CREATE_POST } from "../testing/fake-x";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 import { ORIGIN } from "../testing/sign-in";
@@ -22,25 +22,25 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** Starts connecting and follows X's sign-in back to the callback, as the browser would. */
 async function signInWithX(): Promise<{ status: number; location: string | null }> {
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/x/connect", {});
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/x/connect", {});
   const authorize = new URL(body.redirectUrl);
   const state = authorize.searchParams.get("state");
   const callback = await world.call("GET", `/oauth/x/callback?code=auth-code&state=${state}`);
   return { status: callback.status, location: callback.headers.get("location") };
 }
 
-describe("the X Provider App", () => {
+describe("the X Connector App", () => {
   it("is needed before connecting", async () => {
-    const { status, body } = await world.call<ApiError>("POST", "/api/providers/x/connect", {});
+    const { status, body } = await world.call<ApiError>("POST", "/api/connectors/x/connect", {});
 
     expect(status).toBe(409);
-    expect(body.error.code).toBe("provider_app_missing");
+    expect(body.error.code).toBe("connector_app_missing");
   });
 
   it("is saved without ever sending the secret back, and keeps the secret when left empty", async () => {
-    const saved = await world.call<ProviderDetail>("PUT", "/api/providers/x/app", { values: APP });
-    const resaved = await world.call<ProviderDetail>("PUT", "/api/providers/x/app", { values: { clientId: APP.clientId, clientSecret: "" } });
-    const grid = await world.call<ProviderSummary[]>("GET", "/api/providers");
+    const saved = await world.call<ConnectorDetail>("PUT", "/api/connectors/x/app", { values: APP });
+    const resaved = await world.call<ConnectorDetail>("PUT", "/api/connectors/x/app", { values: { clientId: APP.clientId, clientSecret: "" } });
+    const grid = await world.call<ConnectorSummary[]>("GET", "/api/connectors");
 
     expect(saved.body).toMatchObject({ appValues: { clientId: APP.clientId }, savedSecretKeys: ["clientSecret"], isAppConfigured: true, callbackUrl: `${ORIGIN}/oauth/x/callback` });
     expect(JSON.stringify(saved.body)).not.toContain(APP.clientSecret);
@@ -49,7 +49,7 @@ describe("the X Provider App", () => {
   });
 
   it("refuses an app without its secret", async () => {
-    const { status, body } = await world.call<ApiError>("PUT", "/api/providers/x/app", { values: { clientId: APP.clientId } });
+    const { status, body } = await world.call<ApiError>("PUT", "/api/connectors/x/app", { values: { clientId: APP.clientId } });
 
     expect(status).toBe(400);
     expect(body.error.field).toBe("values.clientSecret");
@@ -58,11 +58,11 @@ describe("the X Provider App", () => {
 
 describe("connecting through X's sign-in", () => {
   beforeEach(async () => {
-    await world.call("PUT", "/api/providers/x/app", { values: APP });
+    await world.call("PUT", "/api/connectors/x/app", { values: APP });
   });
 
   it("sends the browser to X with PKCE and connects the account it comes back with", async () => {
-    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/x/connect", {});
+    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/x/connect", {});
     const authorize = new URL(body.redirectUrl);
     const callback = await world.call("GET", `/oauth/x/callback?code=auth-code&state=${authorize.searchParams.get("state")}`);
     const accounts = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body;
@@ -70,22 +70,22 @@ describe("connecting through X's sign-in", () => {
     expect(authorize.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/oauth/x/callback`);
     expect(authorize.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(callback.status).toBe(302);
-    expect(callback.headers.get("location")).toBe("/providers/x?connected=ryeandco");
-    expect(accounts).toEqual([expect.objectContaining({ providerId: "x", label: "ryeandco", status: "active", reconnectInDays: null })]);
+    expect(callback.headers.get("location")).toBe("/connectors/x?connected=ryeandco");
+    expect(accounts).toEqual([expect.objectContaining({ connectorId: "x", label: "ryeandco", status: "active", reconnectInDays: null })]);
   });
 
   it("accepts each sign-in once", async () => {
-    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/x/connect", {});
+    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/x/connect", {});
     const state = new URL(body.redirectUrl).searchParams.get("state");
     await world.call("GET", `/oauth/x/callback?code=auth-code&state=${state}`);
 
     const replay = await world.call("GET", `/oauth/x/callback?code=auth-code&state=${state}`);
 
-    expect(replay.headers.get("location")).toMatch(/^\/providers\/x\?error=/);
+    expect(replay.headers.get("location")).toMatch(/^\/connectors\/x\?error=/);
   });
 
   it("says so when the user cancels on X", async () => {
-    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/x/connect", {});
+    const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/x/connect", {});
     const state = new URL(body.redirectUrl).searchParams.get("state");
 
     const cancelled = await world.call("GET", `/oauth/x/callback?error=access_denied&state=${state}`);

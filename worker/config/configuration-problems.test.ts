@@ -45,7 +45,7 @@ async function readBootstrapProblems(env: Env): Promise<ConfigurationProblem[]> 
 async function seedAccountFromOlderVersion(env: FakeEnv): Promise<void> {
   await readSetup(env); // migrates the database
   env.DB.sqlite.prepare(
-    `INSERT INTO accounts (id, provider_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
+    `INSERT INTO accounts (id, connector_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
      VALUES ('acc_old', 'bluesky', 'did:plc:old', 'old', 'active', ?, '{}', 0)`,
   ).run(await encryptJson(env.ENCRYPTION_KEY, { accessToken: "t" }));
 }

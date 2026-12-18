@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** A fake Instagram: its login endpoints on top of the fake container API. */
-import { GRAPH_VERSION } from "../providers/meta/graph";
+import { GRAPH_VERSION } from "../connectors/meta/graph";
 import { createFakeContainerApi, type FakeContainerApi } from "./fake-meta";
 
 export const INSTAGRAM_HOST = "https://graph.instagram.com";
