@@ -145,6 +145,8 @@ Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) b
 
 Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. The Provider docs are generated: after changing a Provider's guide, run `npm run docs`, or the tests fail. Contributions are accepted under the same AGPL-3.0 license.
 
+Releases: **Actions › Promote to release › Run workflow** fast-forwards the `release` branch to `main` (or to a tag such as `v2.0`). The project's own Cloudflare deployment builds from `release`, so merging to `main` no longer deploys it. Forks deployed with the button still build from `main`.
+
 ## How it was built
 
 Fanout was built by Claude Code (Opus 5.5). A human asked questions, made decisions, and clicked through the networks' developer consoles; Claude wrote the spec, the tickets, every line of code, the tests and the docs, and opened and merged every pull request.

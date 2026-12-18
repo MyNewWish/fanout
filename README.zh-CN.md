@@ -145,6 +145,8 @@ npm run check                    # 类型检查、测试、构建和试运行打
 
 每个源文件都以 [CODING_STANDARDS.md](CODING_STANDARDS.md) 第 8 节中的许可证头开头；缺少时 `npm run lint`（`npm run check` 和 CI 的一部分）会失败。平台文档是生成的：修改平台指南后运行 `npm run docs`，否则测试会失败。贡献以同样的 AGPL-3.0 许可证接受。
 
+发布：**Actions › Promote to release › Run workflow** 会把 `release` 分支快进到 `main`（或 `v2.0` 这样的标签）。本项目自己的 Cloudflare 部署从 `release` 分支构建，所以合并到 `main` 不会再触发部署。通过部署按钮 fork 的仓库仍然从 `main` 构建。
+
 ## 构建过程
 
 Fanout 由 Claude Code（Opus 5.5）构建。人负责提问、做决定，以及在各平台的开发者控制台里点击操作；需求、任务单、每一行代码、测试和文档都由 Claude 编写，每个拉取请求也由 Claude 创建和合并。
