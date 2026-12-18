@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// `npm run deploy`, and the deploy command the Deploy button sets up. Deploys wrangler.jsonc, adjusted
-// for two cases wrangler can't handle by itself:
-// - R2 isn't enabled on the account: deploy without the Media bucket, so uploads are off instead of the deploy failing.
-// - The OAuth KV namespace already exists (an earlier deploy made it, then failed before the upload): reuse it.
+// `npm run deploy` (and `npm run deploy -- --env r2` or `--env r2andemail`, see wrangler.jsonc): runs
+// `wrangler deploy` with the arguments given, and when wrangler stops because the OAuth KV namespace already
+// exists (an earlier deploy made it, then failed before the upload), reuses that namespace and deploys again.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { buildCommand, findExistingKvName, findKvNamespaceId, GENERATED_CONFIG, isR2Disabled, removeR2Buckets, setKvNamespaceId } from "./setup-lib.mjs";
+import { buildCommand, findExistingKvName, findKvNamespaceId, GENERATED_CONFIG, setKvNamespaceId } from "./setup-lib.mjs";
 
 /**
  * Runs wrangler, captures its output and echoes it.
@@ -26,34 +25,15 @@ function runWrangler(args, isQuiet = false) {
   return { status: result.status ?? 1, stdout: result.stdout ?? "", output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
-/**
- * Deploys `config`: wrangler.jsonc itself when unchanged, otherwise a generated copy.
- * @param {string} config
- * @param {string} original
- */
-function deploy(config, original) {
-  if (config === original) return runWrangler(["deploy"]);
-  writeFileSync(GENERATED_CONFIG, config);
-  return runWrangler(["deploy", "--config", GENERATED_CONFIG]);
-}
-
-const original = readFileSync("wrangler.jsonc", "utf8");
-let config = original;
-
-const listed = runWrangler(["r2", "bucket", "list"], true);
-if (listed.status !== 0 && isR2Disabled(listed.output)) {
-  console.log("R2 isn't enabled on this Cloudflare account: deploying without the Media bucket, so uploads are off. Enable R2, then build again to turn them on.");
-  config = removeR2Buckets(config);
-}
-// Any other failure to list buckets: deploy as usual, so a real problem shows instead of uploads quietly going off.
-
-let result = deploy(config, original);
+const extraArgs = process.argv.slice(2);
+let result = runWrangler(["deploy", ...extraArgs]);
 const kvName = result.status !== 0 ? findExistingKvName(result.output) : null;
 if (kvName) {
   const id = findKvNamespaceId(runWrangler(["kv", "namespace", "list"], true).stdout, kvName);
   if (id) {
     console.log(`\nReusing the existing KV namespace "${kvName}" (${id}) and deploying again.`);
-    result = deploy(setKvNamespaceId(config, id), original);
+    writeFileSync(GENERATED_CONFIG, setKvNamespaceId(readFileSync("wrangler.jsonc", "utf8"), id));
+    result = runWrangler(["deploy", "--config", GENERATED_CONFIG, ...extraArgs]);
   }
 }
 process.exit(result.status);

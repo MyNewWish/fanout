@@ -15,7 +15,7 @@ import { INPUT_CLASS } from "../components/field-input";
 import { MediaTile } from "../components/media-tile";
 import { listMissingOptions, listOptions, mergeHints, ConnectorOptionsCard } from "../components/connector-options";
 import { ConnectorMark } from "../components/connector-mark";
-import { buttonClass, Card, Notice } from "../components/ui";
+import { buttonClass, Card, Code, Notice } from "../components/ui";
 import { formatWhen } from "../format";
 import { formatDuration, formatSize, uploadFile } from "../media";
 import { useBootstrap } from "../session";
@@ -397,7 +397,7 @@ function MediaCard({ media, onChange, problems, serverError }: { media: Media[];
           </p>
         </>
       ) : (
-        <p className="text-muted m-0 text-sm">Uploads are off: R2 wasn't enabled on this Cloudflare account when Fanout was deployed. Enable R2 in the Cloudflare dashboard, then run a new build of Fanout.</p>
+        <p className="text-muted m-0 text-sm">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2</Code> and run a new build.</p>
       )}
       {[...problems, ...(serverError ? [serverError] : []), ...(uploadError ? [uploadError] : [])].map((problem) => (
         <FieldError key={problem} message={problem} />

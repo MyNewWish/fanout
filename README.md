@@ -53,7 +53,14 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, the KV namespace and, when R2 is enabled, the R2 bucket for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
 
-**To upload images and videos, enable R2.** Open **dash.cloudflare.com › R2 Object Storage** once and enable it. It's $0 within the free tier, but Cloudflare asks for a payment method. Without R2, Fanout still deploys and posts text, but uploads are off (the dashboard says so); enable R2 later and run a new build to turn them on. Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
+**The first deploy has no uploads and no email**, so it works on any account. Fanout posts text; the dashboard says uploads are off. To add them later, without changing any code:
+
+| You want | Do this first | Deploy command (**Workers & Pages › fanout › Settings › Builds**) |
+|---|---|---|
+| Uploads (images and videos) | Enable **R2 Object Storage** (free up to 10 GB, but Cloudflare asks for a payment method) | `npm run deploy -- --env r2` |
+| Uploads and Notification emails | Also onboard a domain to **Email Service**, then set `EMAIL_FROM` | `npm run deploy -- --env r2andemail` |
+
+Then run a new build (push a commit, or **Retry build**). Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
 
 ### Or from a terminal
 
@@ -86,7 +93,7 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 
 ### If a deploy fails
 
-- **`R2 bucket 'fanout-media' not found`**: the build ran `npx wrangler deploy` instead of `npm run deploy`, which deploys without the bucket when R2 is off. Set the Worker's deploy command to `npm run deploy` (**Settings › Builds**), or enable R2, then retry.
+- **Uploads stay off although R2 is enabled**: the deploy command has no `--env r2`. Set it as in the table above, then run a new build.
 - **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded. `npm run deploy` (the build's deploy command) reuses the namespace by itself and deploys again. If the build uses `npx wrangler deploy` instead, set its deploy command to `npm run deploy` (**Settings › Builds**), or delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), then retry. Don't put its ID into `wrangler.jsonc`.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
@@ -109,11 +116,11 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 | `ENCRYPTION_KEY` (changed) | | The key the saved data was encrypted with | Saved logins and Connector App secrets can't be read: blocking. Deliveries fail with that reason and one Notification is raised. Put the previous key back to fix it, or start over as the message explains | Setup page, Notification, Post detail, log |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | One complete pair, GitHub or Google | The Client ID and a client secret of a GitHub OAuth App | No complete pair: blocking. Only one half set: blocking if Google isn't set up, otherwise a warning (the GitHub button is hidden). Rejected by GitHub (wrong secret or callback URL): the sign-in page says so and names both variables | Setup page or banner, sign-in page, log |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | One complete pair, GitHub or Google | The client ID and secret of a Google OAuth client of type Web application | As for GitHub | Setup page or banner, sign-in page, log |
-| `EMAIL` binding | No, for Notification emails | `"send_email": [{ "name": "EMAIL" }]` in `wrangler.jsonc` | Set without `EMAIL_FROM`, or the reverse: a warning, and Notification emails are off | Banner, log |
+| `EMAIL` binding | No, for Notification emails | Added by deploying with `--env r2andemail` | Set without `EMAIL_FROM`, or the reverse: a warning, and Notification emails are off | Banner, log |
 | `EMAIL_FROM` | No, for Notification emails | A sender address on a domain onboarded to Cloudflare Email Service | Not an email address, or set without the `EMAIL` binding: a warning | Banner, log |
 | `NOTIFY_EMAILS` | No | Email addresses separated by commas; without it, Notification emails go to `ALLOWED_EMAILS` | Separated by `;` or new lines, or an entry that isn't an email address: a warning | Banner, log |
 | `MEDIA_STORAGE_LIMIT_GB` | No (default 1) | How much stored Media Fanout accepts, in GB, such as `5`. Uploads that would pass it are refused before anything is stored; **Settings › Media storage** shows usage. Raise it once you've tried Fanout out | Not a positive number: a warning, and the default applies. Above R2's free 10 GB: a warning, because R2 bills for storage past its free tier | Banner, log |
-| `MEDIA` binding | No, for uploads | Added by `npm run deploy` when R2 is enabled on the account | Missing: a warning, and uploads are off | Banner, Settings, log |
+| `MEDIA` binding | No, for uploads | Added by deploying with `--env r2` or `--env r2andemail` | Missing: a warning, and uploads are off | Banner, Settings, log |
 | `DB`, `OAUTH_KV`, `DELIVERY`, `ACCOUNT`, `ASSETS` bindings | Yes | As in the repository's `wrangler.jsonc` | Missing: blocking | Setup page, log |
 
 When the sign-in app is rejected, the log also has GitHub's or Google's own error code, such as `incorrect_client_credentials` or `redirect_uri_mismatch`.

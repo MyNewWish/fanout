@@ -79,25 +79,6 @@ export function generateKey() {
 export const GENERATED_CONFIG = "wrangler.deploy.jsonc";
 
 /**
- * Whether wrangler's output says R2 isn't enabled on the account (Cloudflare error 10042).
- * @param {string} output
- */
-export function isR2Disabled(output) {
-  return /\b10042\b|enable R2/i.test(output);
-}
-
-/**
- * wrangler.jsonc without its r2_buckets line, so a deploy skips the bucket and the Worker runs without uploads.
- * shortcut: removes the one-line "r2_buckets" entry by text, so wrangler.jsonc must keep it on one line.
- * @param {string} config
- */
-export function removeR2Buckets(config) {
-  const result = config.replace(/^\s*"r2_buckets":.*\n/m, "");
-  if (result === config) throw new Error('wrangler.jsonc has no one-line "r2_buckets" entry to remove.');
-  return result;
-}
-
-/**
  * The KV namespace wrangler refused to create because it already exists (an earlier deploy made it,
  * then failed before uploading the Worker), or null.
  * @param {string} output
@@ -125,12 +106,13 @@ export function findKvNamespaceId(stdout, title) {
 }
 
 /**
- * wrangler.jsonc with the OAUTH_KV binding pointed at an existing namespace, so wrangler uses it instead of creating one.
+ * wrangler.jsonc with every OAUTH_KV binding (top level and each environment) pointed at an existing namespace,
+ * so wrangler uses it instead of creating one.
  * @param {string} config
  * @param {string} id
  */
 export function setKvNamespaceId(config, id) {
   const binding = '{ "binding": "OAUTH_KV" }';
   if (!config.includes(binding)) throw new Error(`wrangler.jsonc has no ${binding} entry to point at the existing namespace.`);
-  return config.replace(binding, `{ "binding": "OAUTH_KV", "id": ${JSON.stringify(id)} }`);
+  return config.replaceAll(binding, `{ "binding": "OAUTH_KV", "id": ${JSON.stringify(id)} }`);
 }

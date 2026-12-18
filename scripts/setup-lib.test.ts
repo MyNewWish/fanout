@@ -11,11 +11,9 @@ import {
   findExistingKvName,
   findKvNamespaceId,
   generateKey,
-  isR2Disabled,
   parseEmailList,
   parseSecretNames,
   planSecrets,
-  removeR2Buckets,
   setKvNamespaceId,
 } from "./setup-lib.mjs";
 
@@ -100,20 +98,26 @@ describe("generateKey", () => {
   });
 });
 
-describe("deploying without R2", () => {
-  it("recognises Cloudflare's R2-not-enabled error and nothing else", () => {
-    expect(isR2Disabled("✘ [ERROR] A request to the Cloudflare API failed.\n  Please enable R2 through the Cloudflare Dashboard. [code: 10042]")).toBe(true);
-    expect(isR2Disabled("✘ [ERROR] Authentication error [code: 10000]")).toBe(false);
+describe("wrangler.jsonc environments", () => {
+  // Whole-line comments only, so dropping them leaves JSON.
+  const config = JSON.parse(
+    readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("//"))
+      .join("\n"),
+  );
+  const bindings = { d1_databases: config.d1_databases, kv_namespaces: config.kv_namespaces, durable_objects: config.durable_objects };
+
+  it("deploys by default without R2 or email, so it works on any account", () => {
+    expect(config.r2_buckets).toBeUndefined();
+    expect(config.send_email).toBeUndefined();
   });
 
-  it("drops only the bucket from the real wrangler.jsonc", () => {
-    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-    const without = removeR2Buckets(config);
+  it("repeats every top-level binding in r2 and r2andemail, under the same Worker name", () => {
+    const media = [{ binding: "MEDIA", bucket_name: "fanout-media" }];
 
-    expect(without).not.toContain("r2_buckets");
-    expect(config.split("\n").length - without.split("\n").length).toBe(1);
-    expect(without).toContain('"d1_databases"');
-    expect(() => removeR2Buckets(without)).toThrow();
+    expect(config.env.r2).toEqual({ name: config.name, ...bindings, r2_buckets: media });
+    expect(config.env.r2andemail).toEqual({ name: config.name, ...bindings, r2_buckets: media, send_email: [{ name: "EMAIL" }] });
   });
 });
 
@@ -133,10 +137,11 @@ describe("reusing a KV namespace an earlier deploy created", () => {
     expect(findKvNamespaceId("not json", "fanout-oauth-kv")).toBeNull();
   });
 
-  it("points the real wrangler.jsonc's OAUTH_KV binding at it", () => {
+  it("points every OAUTH_KV binding in the real wrangler.jsonc at it", () => {
     const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
 
-    expect(setKvNamespaceId(config, "bbb")).toContain('{ "binding": "OAUTH_KV", "id": "bbb" }');
+    // The top level and both environments.
+    expect(setKvNamespaceId(config, "bbb").split('{ "binding": "OAUTH_KV", "id": "bbb" }')).toHaveLength(4);
     expect(() => setKvNamespaceId("{}", "bbb")).toThrow();
   });
 });

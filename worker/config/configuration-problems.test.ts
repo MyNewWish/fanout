@@ -98,6 +98,7 @@ const BAD_VALUES: BadValueRow[] = [
     value: null,
   },
   { name: "EMAIL_FROM without the EMAIL binding", change: (env) => (env.EMAIL_FROM = "alerts@example.com"), variable: "EMAIL", severity: "warning", value: "alerts@example.com" },
+  { name: "the EMAIL binding without EMAIL_FROM", change: (env) => (env.EMAIL = {} as SendEmail), variable: "EMAIL_FROM", severity: "warning", value: null },
   {
     name: "an EMAIL_FROM that isn't an email address",
     change: (env) => Object.assign(env, { EMAIL: {} as SendEmail, EMAIL_FROM: "alerts-at-example" }),
