@@ -1,6 +1,6 @@
 {
   "name": "fanout",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Fanout: a self-hosted social media scheduler on the Cloudflare free plan. One post, many accounts, driven from the dashboard or an AI assistant over MCP.",
   "license": "AGPL-3.0-only",
