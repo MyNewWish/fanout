@@ -76,7 +76,7 @@ async function main() {
     process.exit(1);
   }
 
-  printStage(3, "Building and deploying (creates the D1 database `fanout`, a KV namespace, and the R2 bucket `fanout-media` when R2 is enabled)");
+  printStage(3, "Building and deploying (creates the D1 database `fanout` and a KV namespace; for uploads and email, deploy later with `npm run deploy -- --env r2` or `--env r2andemail`)");
   runOrExit("npm", ["run", "build"]);
   const deployed = run("node", ["scripts/deploy.mjs"], { shouldCapture: true });
   process.stdout.write(deployed.stdout);

@@ -308,7 +308,7 @@ describe("without R2 (no MEDIA binding)", () => {
     const settings = (await world.call<Settings>("GET", "/api/settings")).body;
 
     expect(refused.status).toBe(400);
-    expect((refused.body as ApiError).error.message).toMatch(/Uploads are off because R2 isn't enabled.*run a new build/);
+    expect((refused.body as ApiError).error.message).toMatch(/Uploads are off: Fanout was deployed without the R2 bucket.*--env r2/);
     expect(settings.mediaStorage.isEnabled).toBe(false);
   });
 

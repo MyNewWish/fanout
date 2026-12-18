@@ -166,7 +166,7 @@ function MediaStorageCard() {
           </h2>
           <Pill tone="warn">Off</Pill>
         </div>
-        <p className="m-0 text-sm leading-relaxed">Uploads are off: R2 wasn't enabled on this Cloudflare account when Fanout was deployed. Enable R2 in the Cloudflare dashboard, then run a new build of Fanout. R2 is free up to {R2_FREE_STORAGE_GB} GB per account but asks for a payment method.</p>
+        <p className="m-0 text-sm leading-relaxed">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2</Code> and run a new build. R2 is free up to {R2_FREE_STORAGE_GB} GB per account but asks for a payment method.</p>
       </Card>
     );
   }
@@ -255,11 +255,11 @@ function EmailCard() {
               Onboard your domain in <b>Email Service</b> and verify each address that should get Notification emails.
             </li>
             <li>
-              Add the <Code>EMAIL</Code> binding to <Code>wrangler.jsonc</Code>: <Code>{'"send_email": [{ "name": "EMAIL" }]'}</Code>.
+              Add the <Code>EMAIL</Code> binding: set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2andemail</Code> (this needs R2 enabled too).
             </li>
             <li>
               Set the secret <Code>EMAIL_FROM</Code>: a sender address on that domain. Optionally set <Code>NOTIFY_EMAILS</Code>: who gets
-              Notification emails, separated by commas (without it, they go to <Code>ALLOWED_EMAILS</Code>). Then deploy again.
+              Notification emails, separated by commas (without it, they go to <Code>ALLOWED_EMAILS</Code>). Then run a new build.
             </li>
           </ol>
           <a className="text-accent text-sm font-semibold" href="https://developers.cloudflare.com/email-service/" target="_blank" rel="noreferrer">
