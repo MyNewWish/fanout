@@ -44,8 +44,6 @@ On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret
 - Up to 3,000 characters a post.
 - Up to 20 images.
 - One video, up to 30 minutes.
-- 100 posts a day per account.
-- 500 posts a day for your app.
 - Fanout waits rather than go over, and tells you why.
 
 ## Good to know

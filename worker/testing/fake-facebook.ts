@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** A fake Facebook: the login, two managed Pages, photos (published or not), feed posts and videos. */
+/** A fake Facebook: the login, two managed Pages (one in a Business portfolio), photos (published or not), feed posts and videos. */
 import { GRAPH_VERSION } from "../providers/meta/graph";
 import type { Routes } from "./provider-contract";
 
@@ -38,13 +38,16 @@ export function createFakeFacebook(): FakeFacebook {
       if (!params.get("client_secret")) return Response.json({ error: { message: "Missing client_secret", code: 101 } }, { status: 400 });
       return Response.json({ access_token: params.get("grant_type") === "fb_exchange_token" ? "fb-user-long" : "fb-user-short", token_type: "bearer" });
     },
-    [`GET ${FACEBOOK_API}/me/accounts`]: () =>
-      Response.json({
+    // The Bakery belongs to a Business portfolio; the Café is owned by a person. Like Graph, `business` comes only when asked for.
+    [`GET ${FACEBOOK_API}/me/accounts`]: (request) => {
+      const hasBusiness = new URL(request.url).searchParams.get("fields")?.split(",").includes("business") ?? false;
+      return Response.json({
         data: [
-          { id: BAKERY_PAGE_ID, name: "Rye & Co Bakery", access_token: "fb-page-bakery", picture: { data: { url: "https://scontent.xx.fbcdn.net/b.jpg" } } },
+          { id: BAKERY_PAGE_ID, name: "Rye & Co Bakery", access_token: "fb-page-bakery", picture: { data: { url: "https://scontent.xx.fbcdn.net/b.jpg" } }, ...(hasBusiness ? { business: { id: "205000000000001", name: "Rye & Co Ltd" } } : {}) },
           { id: "104000000000002", name: "Rye & Co Café", access_token: "fb-page-cafe" },
         ],
-      }),
+      });
+    },
     [FACEBOOK_FEED]: async (request) => {
       const id = `${pageOf(request)}_${nextId++}`;
       fake.posts.push({ id, kind: "feed", form: await readForm(request) });

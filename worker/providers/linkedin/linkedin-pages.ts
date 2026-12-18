@@ -9,16 +9,14 @@
 import { z } from "zod";
 import type { JsonObject } from "../../../shared/domain";
 import { defineProvider, ProviderError, type ConnectedAccount } from "../../provider";
-import { buildLinkedInAuthorizeUrl, callLinkedIn, LINKEDIN_API, LINKEDIN_CONTENT, publishLinkedInPost, refreshLinkedInTokens, requestLinkedInTokens, validateLinkedInPost, type LinkedInCallContext } from "./linkedin-api";
+import { buildLinkedInAuthorizeUrl, callLinkedIn, LINKEDIN_API, LINKEDIN_ORGANIZATION_META, LINKEDIN_CONTENT, publishLinkedInPost, refreshLinkedInTokens, requestLinkedInTokens, validateLinkedInPost, type LinkedInCallContext } from "./linkedin-api";
 
 /** https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role */
 const SCOPES = ["w_organization_social", "r_organization_admin"];
 /** The roles that may post as the Page; the others (analyst, curator…) can't. */
-const POSTING_ROLES = ["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"];
+const POSTING_ROLES = ["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"] as const;
 /** One page of the member's roles; nobody administers more Pages than this in practice. */
 const MAX_ACL_COUNT = 100;
-/** The Development tier allows 500 calls per app and 100 per member a day; a post takes one or more calls. */
-const RATE_LIMITS_SOURCE = "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview";
 const FORBIDDEN_HINT = "Check that your LinkedIn app has the Community Management API product and that you are still an administrator or content administrator of the Page.";
 
 /** The organization id in an ACL element; LinkedIn names the field `organization` or `organizationTarget`. */
@@ -42,6 +40,7 @@ async function readLogoUrl(call: LinkedInCallContext, organization: JsonObject):
   }
 }
 
+/** The LinkedIn Pages Provider: posts as the Company Pages the member administers. */
 export const linkedinPagesProvider = defineProvider({
   id: "linkedin_pages",
   name: "LinkedIn Pages",
@@ -90,7 +89,7 @@ export const linkedinPagesProvider = defineProvider({
       const call: LinkedInCallContext = { fetch, token: tokens.accessToken, forbiddenHint: FORBIDDEN_HINT };
       const { data: acls } = await callLinkedIn(call, `${LINKEDIN_API}/rest/organizationAcls?q=roleAssignee&state=APPROVED&count=${MAX_ACL_COUNT}`, {}, "LinkedIn Page list");
       const elements = (Array.isArray(acls.elements) ? acls.elements : []) as JsonObject[];
-      const ids = [...new Set(elements.filter((acl) => POSTING_ROLES.includes(String(acl.role))).flatMap((acl) => readOrganizationId(acl) ?? []))];
+      const ids = [...new Set(elements.filter((acl) => (POSTING_ROLES as readonly unknown[]).includes(acl.role)).flatMap((acl) => readOrganizationId(acl) ?? []))];
       if (ids.length === 0) {
         throw new ProviderError(
           "LinkedIn found no Company Page you can post to. You must be an administrator or content administrator of the Page, and your LinkedIn app must have the Community Management API approved.",
@@ -109,7 +108,7 @@ export const linkedinPagesProvider = defineProvider({
             displayName: typeof organization.localizedName === "string" ? organization.localizedName : null,
             avatarUrl: await readLogoUrl(call, organization),
             tokens,
-            meta: { authorType: "organization" },
+            meta: { ...LINKEDIN_ORGANIZATION_META },
           };
         }),
       );
@@ -122,10 +121,9 @@ export const linkedinPagesProvider = defineProvider({
     refreshTokens: refreshLinkedInTokens,
   },
   content: LINKEDIN_CONTENT,
-  rateLimits: [
-    { scope: "account", action: "post", limit: 100, windowMs: 86_400_000, window: { kind: "fixed", resetsAt: "utc_midnight" }, source: RATE_LIMITS_SOURCE },
-    { scope: "app", action: "post", limit: 500, windowMs: 86_400_000, window: { kind: "fixed", resetsAt: "utc_midnight" }, source: RATE_LIMITS_SOURCE },
-  ],
+  // LinkedIn limits calls per endpoint, per app and per member, and publishes no numbers (the app's Analytics tab shows them); a hit answers 429.
+  // https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits
+  rateLimits: [],
   options: z.object({}),
   validatePost: validateLinkedInPost,
   publish: (ctx, input) => publishLinkedInPost(ctx, input, FORBIDDEN_HINT),

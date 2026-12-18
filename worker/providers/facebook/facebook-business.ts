@@ -5,9 +5,9 @@
  * Facebook Business Pages: the Pages a Business portfolio (Meta Business Suite) owns. Meta leaves those
  * out of the Page list unless the login has business_management; posting works as for Facebook Pages.
  */
-import { createFacebookPageProvider } from "./facebook-pages";
+import { createFacebookPageProvider, FACEBOOK_PAGE_SCOPES } from "./facebook-pages";
 
-const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"];
+const SCOPES = [...FACEBOOK_PAGE_SCOPES, "business_management"];
 
 /** The Facebook Business Pages Provider. */
 export const facebookBusinessProvider = createFacebookPageProvider({
@@ -49,5 +49,7 @@ export const facebookBusinessProvider = createFacebookPageProvider({
     ],
   },
   scopes: SCOPES,
-  noPagesMessage: "Facebook found no Pages. Make sure you chose your Business portfolio and its Pages when signing in, and that your Meta app has the business_management permission.",
+  needsBusinessPortfolio: true,
+  noPagesMessage:
+    "Facebook found no Pages that belong to a Business portfolio. Make sure you chose your Business portfolio and its Pages when signing in, and that your Meta app has the business_management permission. Pages you own yourself are connected through Facebook Pages.",
 });

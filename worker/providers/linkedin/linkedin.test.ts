@@ -9,7 +9,8 @@ import { createFakeLinkedIn, LINKEDIN_CREATE_POST, LINKEDIN_MEMBER_ID, LINKEDIN_
 import { createFakeNetwork } from "../../testing/fake-network";
 import { describeProviderContract } from "../../testing/provider-contract";
 import { createTestMedia } from "../../testing/test-media";
-import { escapeCommentary, linkedinProvider } from "./linkedin";
+import { linkedinProvider } from "./linkedin";
+import { escapeCommentary } from "./linkedin-api";
 
 const fakeLinkedIn = createFakeLinkedIn();
 beforeEach(() => fakeLinkedIn.reset());

@@ -17,6 +17,9 @@ const API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const VIDEO_API = `https://graph-video.facebook.com/${GRAPH_VERSION}`;
 const MAX_IMAGE_COUNT = 10;
 
+/** The scopes Facebook Pages asks for; Facebook Business Pages adds business_management to them. */
+export const FACEBOOK_PAGE_SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement"];
+
 /** Where an attempt is: the unpublished photos uploaded so far. */
 interface FacebookState extends JsonObject {
   photoIds: string[];
@@ -65,6 +68,8 @@ export interface FacebookPageSetup {
   name: string;
   guide: SetupGuide;
   scopes: string[];
+  /** Keeps only the Pages a Business portfolio owns, so a personally owned Page isn't connected under both Providers. */
+  needsBusinessPortfolio: boolean;
   /** Shown when the login lists no Page, saying where such Pages are connected instead. */
   noPagesMessage: string;
 }
@@ -99,11 +104,15 @@ export function createFacebookPageProvider(setup: FacebookPageSetup) {
         const longData = (await long.json().catch(() => ({}))) as JsonObject;
         // Page logins made from a long-lived user login don't expire.
         const userToken = long.ok && typeof longData.access_token === "string" ? longData.access_token : shortData.access_token;
-        const pages = await callGraph(fetch, `${API}/me/accounts?fields=id,name,access_token,picture.type(large){url}&limit=100`, userToken, "Facebook Page list");
+        // `business` needs business_management, so only the Business Provider asks for it.
+        // https://developers.facebook.com/docs/graph-api/reference/page/
+        const fields = `id,name,access_token,picture.type(large){url}${setup.needsBusinessPortfolio ? ",business" : ""}`;
+        const pages = await callGraph(fetch, `${API}/me/accounts?fields=${fields}&limit=100`, userToken, "Facebook Page list");
         const list = (Array.isArray(pages.data) ? pages.data : []) as JsonObject[];
         const connected = list.flatMap((page) => {
           const id = readGraphId(page);
           if (!id || typeof page.access_token !== "string") return [];
+          if (setup.needsBusinessPortfolio && !page.business) return [];
           const picture = ((page.picture as JsonObject | undefined)?.data ?? {}) as JsonObject;
           return [
             {

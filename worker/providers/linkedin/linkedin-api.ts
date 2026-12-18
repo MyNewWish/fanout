@@ -31,10 +31,8 @@ const MAX_STATUS_CHECK_COUNT = 120;
 /** Without a refresh token (most apps), a login lasts this long: the programmatic-refresh-tokens page. */
 const DEFAULT_TOKEN_LIFETIME_MS = 60 * 86_400_000;
 
-/** Who a LinkedIn Account posts as; an Account without it (every one made before Pages) is a member. */
-export const LINKEDIN_AUTHOR_TYPES = ["person", "organization"] as const;
-/** Who a LinkedIn Account posts as. */
-export type LinkedInAuthorType = (typeof LINKEDIN_AUTHOR_TYPES)[number];
+/** The Account meta of a Company Page, so its posts are authored as the organization; an Account without it (every one made before Pages) is a member. */
+export const LINKEDIN_ORGANIZATION_META = { authorType: "organization" } as const satisfies JsonObject;
 
 /** What a LinkedIn call needs besides the request: the login, and what to tell the user when LinkedIn says 403. */
 export interface LinkedInCallContext {
@@ -220,7 +218,7 @@ export function escapeCommentary(text: string): string {
 
 /** The URN a post is authored as, and its uploads owned by: the member, or the Company Page. */
 export function readAuthorUrn(account: AccountRecord): string {
-  const type: LinkedInAuthorType = account.meta.authorType === "organization" ? "organization" : "person";
+  const type = account.meta.authorType === LINKEDIN_ORGANIZATION_META.authorType ? "organization" : "person";
   return `urn:li:${type}:${account.platformUserId}`;
 }
 

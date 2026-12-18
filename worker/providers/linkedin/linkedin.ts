@@ -10,9 +10,6 @@ import { z } from "zod";
 import { defineProvider, ProviderError } from "../../provider";
 import { buildLinkedInAuthorizeUrl, callLinkedIn, LINKEDIN_API, LINKEDIN_CONTENT, publishLinkedInPost, refreshLinkedInTokens, requestLinkedInTokens, validateLinkedInPost } from "./linkedin-api";
 
-// Kept here so the profile Provider's callers import it from where it always was.
-export { escapeCommentary } from "./linkedin-api";
-
 const SCOPES = ["openid", "profile", "w_member_social"];
 const RATE_LIMITS_SOURCE = "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin";
 const FORBIDDEN_HINT = 'Check that your LinkedIn app has the "Share on LinkedIn" product.';

@@ -5,9 +5,7 @@
  * Facebook Pages: the Pages a person owns directly, connected through their own Meta app. Pages owned by
  * a Business portfolio need business_management and are connected through Facebook Business Pages.
  */
-import { createFacebookPageProvider } from "./facebook-pages";
-
-const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement"];
+import { createFacebookPageProvider, FACEBOOK_PAGE_SCOPES } from "./facebook-pages";
 
 /** The Facebook Pages Provider. */
 export const facebookProvider = createFacebookPageProvider({
@@ -42,6 +40,7 @@ export const facebookProvider = createFacebookPageProvider({
       "While the app is in Development mode, it posts only to Pages of people with a role on the app. Your own Pages are fine.",
     ],
   },
-  scopes: SCOPES,
+  scopes: FACEBOOK_PAGE_SCOPES,
+  needsBusinessPortfolio: false,
   noPagesMessage: "Facebook found no Pages. Make sure you own a Page and chose it when signing in. Pages owned by a Business portfolio are connected through Facebook Business Pages.",
 });

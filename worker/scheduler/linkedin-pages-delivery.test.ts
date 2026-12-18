@@ -28,7 +28,7 @@ it("asks for the Community Management permissions to list Pages and post as them
 
   const scopes = new URL(body.redirectUrl).searchParams.get("scope")?.split(" ");
 
-  expect(scopes).toEqual(expect.arrayContaining(["w_organization_social", "r_organization_admin"]));
+  expect(scopes).toEqual(["w_organization_social", "r_organization_admin"]);
 });
 
 it("connects every Page the member administers and posts to each as the company", async () => {
