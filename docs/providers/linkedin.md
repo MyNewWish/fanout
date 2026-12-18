@@ -1,10 +1,10 @@
 <!-- Generated from the Provider's guide data by `npm run docs`. Edit the Provider module, not this file. -->
 
-# Set up LinkedIn
+# Set up LinkedIn (personal)
 
-Posts to your own profile through your LinkedIn app with the free Share on LinkedIn product. About 10 minutes.
+Posts to your own profile through your LinkedIn app with the free Share on LinkedIn product. To post as a Company Page, use LinkedIn Pages. About 10 minutes.
 
-In your Fanout, open **Providers**, then **LinkedIn**: the wizard shows these steps with your own URLs filled in.
+In your Fanout, open **Providers**, then **LinkedIn (personal)**: the wizard shows these steps with your own URLs filled in.
 
 ## Steps
 
@@ -52,4 +52,4 @@ On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret
 
 - LinkedIn logins last about 60 days and most apps can't renew them: Fanout warns you a week before, and you reconnect in one click.
 
-[LinkedIn API documentation](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin)
+[LinkedIn (personal) API documentation](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin)

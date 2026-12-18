@@ -57,7 +57,7 @@ describe("a create whose outcome is unknown", () => {
     const detail = await world.readPost(created.post.id);
 
     expect(fakeLinkedIn.posts).toHaveLength(1);
-    expect(detail.deliveries[0]).toMatchObject({ status: "failed", autoRetryCount: 0, error: { message: expect.stringContaining("Check LinkedIn before you retry"), isRetryable: false } });
+    expect(detail.deliveries[0]).toMatchObject({ status: "failed", autoRetryCount: 0, error: { message: expect.stringContaining("Check LinkedIn (personal) before you retry"), isRetryable: false } });
   });
 
   it("sends again when the user retries after checking", async () => {

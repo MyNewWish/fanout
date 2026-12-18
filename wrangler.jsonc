@@ -6,6 +6,8 @@
   // MCP clients that identify by a metadata document URL: fetches of it may only reach the public internet.
   "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
+  // Keep variables added in the dashboard: without this, every deploy deletes the Text ones.
+  "keep_vars": true,
   "build": { "command": "npm run build" },
   "assets": {
     "directory": "./dist",

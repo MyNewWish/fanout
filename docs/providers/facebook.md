@@ -2,7 +2,7 @@
 
 # Set up Facebook Pages
 
-Posts to the Facebook Pages you manage through your own Meta app; free. About 15 minutes.
+Posts to the Facebook Pages you own yourself through your own Meta app; free. About 15 minutes.
 
 In your Fanout, open **Providers**, then **Facebook Pages**: the wizard shows these steps with your own URLs filled in.
 
@@ -16,7 +16,7 @@ In **Meta for Developers › My Apps › Create app**, choose the use case **Man
 
 ### 2. Add the permissions
 
-Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts** and **pages_read_engagement**.
+Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts** and **pages_read_engagement**. For Pages that a Business portfolio (Meta Business Suite) owns, set up **Facebook Business Pages** instead.
 
 ### 3. Add the redirect URL
 
