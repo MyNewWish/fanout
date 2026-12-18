@@ -19,10 +19,10 @@ const FORBIDDEN_HINT = 'Check that your LinkedIn app has the "Share on LinkedIn"
 
 export const linkedinProvider = defineProvider({
   id: "linkedin",
-  name: "LinkedIn",
+  name: "LinkedIn (personal)",
   icon: "linkedin",
   guide: {
-    summary: "Posts to your own profile through your LinkedIn app with the free Share on LinkedIn product.",
+    summary: "Posts to your own profile through your LinkedIn app with the free Share on LinkedIn product. To post as a Company Page, use LinkedIn Pages.",
     portalUrl: "https://www.linkedin.com/developers/apps",
     docsUrl: "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin",
     estimatedMinutes: 10,

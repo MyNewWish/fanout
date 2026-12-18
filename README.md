@@ -1,6 +1,6 @@
 # Fanout
 
-A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn, Threads, Instagram, Facebook Pages, TikTok and YouTube, from the dashboard or from an AI assistant over MCP.
+A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (your profile and Company Pages), Threads, Instagram, Facebook Pages, TikTok and YouTube, from the dashboard or from an AI assistant over MCP.
 
 - Schedule posts or send them now, with images and video, to several accounts on each network.
 - Fanout keeps to each network's limits: it waits rather than go over, and tells you why.
