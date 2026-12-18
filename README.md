@@ -51,16 +51,18 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, the KV namespace and, when R2 is enabled, the R2 bucket for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
+The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database and the KV namespace for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
 
-**The first deploy has no uploads and no email**, so it works on any account. Fanout posts text; the dashboard says uploads are off. To add them later, without changing any code:
+**The button deploys without uploads and without email**, so it works on any account. Fanout posts text; the dashboard says uploads are off.
 
-| You want | Do this first | Deploy command (**Workers & Pages › fanout › Settings › Builds**) |
+**For uploads, or uploads and email,** do the first steps below, then import this repository from GitHub (**Workers & Pages › Create › Import a repository**) with the deploy command from the table. If you already deployed with the button, change the deploy command under **Workers & Pages › fanout › Settings › Builds** instead. No code changes either way.
+
+| You want | First steps | Deploy command |
 |---|---|---|
-| Uploads (images and videos) | Enable **R2 Object Storage** (free up to 10 GB, but Cloudflare asks for a payment method) | `npm run deploy -- --env r2` |
-| Uploads and Notification emails | Also onboard a domain to **Email Service**, then set `EMAIL_FROM` | `npm run deploy -- --env r2andemail` |
+| Uploads (images and videos) | Enable **R2 Object Storage** (free up to 10 GB, but Cloudflare asks for a payment method) | `npx wrangler deploy --env r2` |
+| Uploads and Notification emails | Also onboard a domain to **Email Service**, then set `EMAIL_FROM` | `npx wrangler deploy --env r2andemail` |
 
-Then run a new build (push a commit, or **Retry build**). Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
+After changing the deploy command, run a new build (push a commit, or **Retry build**). Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
 
 ### Or from a terminal
 
@@ -94,7 +96,7 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 ### If a deploy fails
 
 - **Uploads stay off although R2 is enabled**: the deploy command has no `--env r2`. Set it as in the table above, then run a new build.
-- **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded. `npm run deploy` (the build's deploy command) reuses the namespace by itself and deploys again. If the build uses `npx wrangler deploy` instead, set its deploy command to `npm run deploy` (**Settings › Builds**), or delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), then retry. Don't put its ID into `wrangler.jsonc`.
+- **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded, so the retry can't tell the namespace is its own. Delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), or run `npx wrangler kv namespace delete --namespace-id <its id>`, then retry. Don't put its ID into `wrangler.jsonc`. After one successful deploy this can't happen again.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 

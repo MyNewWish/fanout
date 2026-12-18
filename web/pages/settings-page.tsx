@@ -166,7 +166,7 @@ function MediaStorageCard() {
           </h2>
           <Pill tone="warn">Off</Pill>
         </div>
-        <p className="m-0 text-sm leading-relaxed">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2</Code> and run a new build. R2 is free up to {R2_FREE_STORAGE_GB} GB per account but asks for a payment method.</p>
+        <p className="m-0 text-sm leading-relaxed">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npx wrangler deploy --env r2</Code> and run a new build. R2 is free up to {R2_FREE_STORAGE_GB} GB per account but asks for a payment method.</p>
       </Card>
     );
   }
@@ -255,7 +255,7 @@ function EmailCard() {
               Onboard your domain in <b>Email Service</b> and verify each address that should get Notification emails.
             </li>
             <li>
-              Add the <Code>EMAIL</Code> binding: set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2andemail</Code> (this needs R2 enabled too).
+              Add the <Code>EMAIL</Code> binding: set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npx wrangler deploy --env r2andemail</Code> (this needs R2 enabled too).
             </li>
             <li>
               Set the secret <Code>EMAIL_FROM</Code>: a sender address on that domain. Optionally set <Code>NOTIFY_EMAILS</Code>: who gets

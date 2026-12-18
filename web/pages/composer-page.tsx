@@ -397,7 +397,7 @@ function MediaCard({ media, onChange, problems, serverError }: { media: Media[];
           </p>
         </>
       ) : (
-        <p className="text-muted m-0 text-sm">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npm run deploy -- --env r2</Code> and run a new build.</p>
+        <p className="text-muted m-0 text-sm">Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard, then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to <Code>npx wrangler deploy --env r2</Code> and run a new build.</p>
       )}
       {[...problems, ...(serverError ? [serverError] : []), ...(uploadError ? [uploadError] : [])].map((problem) => (
         <FieldError key={problem} message={problem} />
