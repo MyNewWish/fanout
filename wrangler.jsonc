@@ -21,7 +21,8 @@
   "observability": { "enabled": true },
   // No ids: wrangler creates the database, bucket and namespace on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "fanout", "migrations_dir": "migrations" }],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "fanout-media" }],
+  // No R2 bucket here: the Deploy button refuses a config with R2 on accounts without it. wrangler.r2.jsonc is this
+  // file plus the MEDIA bucket; npm run deploy (the build's deploy command) uses it when R2 is enabled. Keep them in step.
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "durable_objects": {
     "bindings": [

@@ -86,7 +86,7 @@ npm run setup
 
 ### 部署失败时
 
-- **`R2 bucket 'fanout-media' not found`**：构建运行的是 `npx wrangler deploy` 而不是 `npm run deploy`（后者在 R2 未启用时会不带存储桶部署）。把 Worker 的部署命令改为 `npm run deploy`（**Settings › Builds**），或者启用 R2，然后重试。
+- **已启用 R2 但上传仍是关闭的**：构建运行的是 `npx wrangler deploy`，它使用不含存储桶的 `wrangler.jsonc`（这样部署按钮在没有 R2 时也能用）。把 Worker 的部署命令改为 `npm run deploy`（**Settings › Builds**）；只要启用了 R2，它就会部署带存储桶的 `wrangler.r2.jsonc`。然后重新构建。
 - **`The KV Namespace "fanout-oauth-kv" already exists`**：第一次部署在创建命名空间之后、上传 Worker 之前失败了。`npm run deploy`（构建的部署命令）会自动复用这个命名空间并重新部署。如果构建用的是 `npx wrangler deploy`，就把部署命令改为 `npm run deploy`（**Settings › Builds**），或者在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），然后重试。不要把它的 ID 写进 `wrangler.jsonc`。
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。

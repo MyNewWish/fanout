@@ -86,16 +86,8 @@ export function isR2Disabled(output) {
   return /\b10042\b|enable R2/i.test(output);
 }
 
-/**
- * wrangler.jsonc without its r2_buckets line, so a deploy skips the bucket and the Worker runs without uploads.
- * shortcut: removes the one-line "r2_buckets" entry by text, so wrangler.jsonc must keep it on one line.
- * @param {string} config
- */
-export function removeR2Buckets(config) {
-  const result = config.replace(/^\s*"r2_buckets":.*\n/m, "");
-  if (result === config) throw new Error('wrangler.jsonc has no one-line "r2_buckets" entry to remove.');
-  return result;
-}
+/** wrangler.jsonc plus the Media bucket; deployed when R2 is enabled (see wrangler.jsonc). */
+export const R2_CONFIG = "wrangler.r2.jsonc";
 
 /**
  * The KV namespace wrangler refused to create because it already exists (an earlier deploy made it,

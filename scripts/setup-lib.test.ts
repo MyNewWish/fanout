@@ -15,7 +15,6 @@ import {
   parseEmailList,
   parseSecretNames,
   planSecrets,
-  removeR2Buckets,
   setKvNamespaceId,
 } from "./setup-lib.mjs";
 
@@ -106,14 +105,16 @@ describe("deploying without R2", () => {
     expect(isR2Disabled("✘ [ERROR] Authentication error [code: 10000]")).toBe(false);
   });
 
-  it("drops only the bucket from the real wrangler.jsonc", () => {
-    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-    const without = removeR2Buckets(config);
+  it("keeps wrangler.r2.jsonc equal to wrangler.jsonc plus the Media bucket", () => {
+    const read = (file: string) =>
+      readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("//"));
+    const withR2 = read("wrangler.r2.jsonc");
+    const bucket = withR2.filter((line) => line.includes('"r2_buckets"'));
 
-    expect(without).not.toContain("r2_buckets");
-    expect(config.split("\n").length - without.split("\n").length).toBe(1);
-    expect(without).toContain('"d1_databases"');
-    expect(() => removeR2Buckets(without)).toThrow();
+    expect(bucket).toEqual(['  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "fanout-media" }],']);
+    expect(withR2.filter((line) => !bucket.includes(line))).toEqual(read("wrangler.jsonc"));
   });
 });
 
@@ -134,7 +135,7 @@ describe("reusing a KV namespace an earlier deploy created", () => {
   });
 
   it("points the real wrangler.jsonc's OAUTH_KV binding at it", () => {
-    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const config = readFileSync(new URL("../wrangler.r2.jsonc", import.meta.url), "utf8");
 
     expect(setKvNamespaceId(config, "bbb")).toContain('{ "binding": "OAUTH_KV", "id": "bbb" }');
     expect(() => setKvNamespaceId("{}", "bbb")).toThrow();

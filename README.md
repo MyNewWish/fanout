@@ -86,7 +86,7 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 
 ### If a deploy fails
 
-- **`R2 bucket 'fanout-media' not found`**: the build ran `npx wrangler deploy` instead of `npm run deploy`, which deploys without the bucket when R2 is off. Set the Worker's deploy command to `npm run deploy` (**Settings › Builds**), or enable R2, then retry.
+- **Uploads stay off although R2 is enabled**: the build runs `npx wrangler deploy`, which uses `wrangler.jsonc` (no bucket, so the Deploy button works without R2). Set the Worker's deploy command to `npm run deploy` (**Settings › Builds**); it deploys `wrangler.r2.jsonc`, which adds the bucket, whenever R2 is enabled. Then run a new build.
 - **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded. `npm run deploy` (the build's deploy command) reuses the namespace by itself and deploys again. If the build uses `npx wrangler deploy` instead, set its deploy command to `npm run deploy` (**Settings › Builds**), or delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), then retry. Don't put its ID into `wrangler.jsonc`.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
