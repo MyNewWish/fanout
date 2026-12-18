@@ -151,12 +151,12 @@ Releases: **Actions › Promote to release › Run workflow** fast-forwards the 
 
 Fanout was built by Claude Code (Opus 5.5). A human asked questions, made decisions, and clicked through the networks' developer consoles; Claude wrote the spec, the tickets, every line of code, the tests and the docs, and opened and merged every pull request.
 
-| Release | What it added | Automation | Claude active time | Wall time | Human messages | Claude cost |
-|---|---|---|---|---|---|---|
-| [v0.1.0](docs/how-it-was-built.md) | The whole app: 8 networks, dashboard, scheduler, MCP server | Spec, 25 tickets, code and review all by Claude; 14 tickets in a row with no human message | about 6 h | 17.5 h | about 10 that made a decision | $91.03 |
-| [v1.1](docs/how-v1.1-was-built.md) | Security hardening: Activity log, configuration checks | Security scan, 2 specs, 7 tickets by up to 3 parallel agents, two-axis review | 41 min (plus 69 min of subagents in parallel) | 1 h 20 min | 15 | $18.56 |
-| [v2.0](docs/how-v2.0-was-built.md) | First real deployment, Company Pages, 1 GB Media limit | Every bug found in real use was diagnosed, fixed, tested and merged by Claude; the human did the console work | about 2 h 40 min (plus 18 min of subagents) | about 7.5 h | 52, mostly questions and pasted errors | not captured |
-| **Total** | 10 networks, 431 automated tests | No code written by a human | **about 9.5 h** | **about 26 h** | **about 77** | **$109.59 for v0.1.0 and v1.1** |
+| Release | What it added | Automation | Claude active time | Wall time | Human messages | Claude tokens (output / cache reads) | Claude cost |
+|---|---|---|---|---|---|---|---|
+| [v0.1.0](docs/how-it-was-built.md) | The whole app: 8 networks, dashboard, scheduler, MCP server | Spec, 25 tickets, code and review all by Claude; 14 tickets in a row with no human message | about 6 h | 17.5 h | about 10 that made a decision | 1.2 M / 200.4 M | $91.03 |
+| [v1.1](docs/how-v1.1-was-built.md) | Security hardening: Activity log, configuration checks | Security scan, 2 specs, 7 tickets by up to 3 parallel agents, two-axis review | 41 min (plus 69 min of subagents in parallel) | 1 h 20 min | 15 | 311 k / 43.9 M | $18.56 |
+| [v2.0](docs/how-v2.0-was-built.md) | First real deployment, Company Pages, 1 GB Media limit | Every bug found in real use was diagnosed, fixed, tested and merged by Claude; the human did the console work | about 2 h 40 min (plus 18 min of subagents) | about 7.5 h | 52, mostly questions and pasted errors | 195 k / 40 M | about $15–18 (estimated from tokens) |
+| **Total** | 10 networks, 431 automated tests | No code written by a human | **about 9.5 h** | **about 26 h** | **about 77** | **about 1.7 M / 284 M** | **about $125–128** |
 
 ## License
 
