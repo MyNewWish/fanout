@@ -124,7 +124,7 @@ const checkSignInApps: ConfigurationCheck = (env) => {
 const checkEmail: ConfigurationCheck = (env) => {
   const problems: ConfigurationProblem[] = [];
   if (env.EMAIL_FROM && !env.EMAIL) {
-    problems.push(buildWarning("email_incomplete", "EMAIL", "EMAIL_FROM is set but the EMAIL binding isn't, so Notification emails are off.", 'Set the Worker\'s deploy command (Workers & Pages › fanout › Settings › Builds) to `npm run deploy -- --env r2andemail` and run a new build, or remove EMAIL_FROM.'));
+    problems.push(buildWarning("email_incomplete", "EMAIL", "EMAIL_FROM is set but the EMAIL binding isn't, so Notification emails are off.", 'Set the Worker\'s deploy command (Workers & Pages › fanout › Settings › Builds) to `npx wrangler deploy --env r2andemail` and run a new build, or remove EMAIL_FROM.'));
   }
   if (env.EMAIL && !env.EMAIL_FROM) {
     problems.push(buildWarning("email_incomplete", "EMAIL_FROM", "The EMAIL binding is set but EMAIL_FROM isn't, so Notification emails are off.", `${SECRETS_PAGE} and add EMAIL_FROM: a sender address on a domain onboarded to Email Service.`));
@@ -143,7 +143,7 @@ const checkMediaStorageLimit: ConfigurationCheck = (env) => {
         "media_uploads_off",
         "MEDIA",
         "Fanout was deployed without the R2 bucket, so uploading images and videos is off. Text posts work.",
-        "Enable R2 in the Cloudflare dashboard (R2 Object Storage; free up to 10 GB, but it asks for a payment method), then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to `npm run deploy -- --env r2` and run a new build.",
+        "Enable R2 in the Cloudflare dashboard (R2 Object Storage; free up to 10 GB, but it asks for a payment method), then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to `npx wrangler deploy --env r2` and run a new build.",
       ),
     ];
   }

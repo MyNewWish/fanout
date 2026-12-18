@@ -63,7 +63,7 @@ export function checkUpload(input: Pick<UploadInput, "type" | "sizeBytes">): Med
 
 /** The Media bucket. Throws MediaRejectedError when it isn't bound: R2 wasn't enabled when Fanout was deployed. */
 export function readBucket(env: Env): R2Bucket {
-  if (!env.MEDIA) throw new MediaRejectedError("Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard (R2 Object Storage), then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to `npm run deploy -- --env r2` and run a new build.");
+  if (!env.MEDIA) throw new MediaRejectedError("Uploads are off: Fanout was deployed without the R2 bucket. Enable R2 in the Cloudflare dashboard (R2 Object Storage), then set the Worker's deploy command (Workers & Pages › fanout › Settings › Builds) to `npx wrangler deploy --env r2` and run a new build.");
   return env.MEDIA;
 }
 
