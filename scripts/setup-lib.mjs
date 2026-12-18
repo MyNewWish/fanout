@@ -74,3 +74,25 @@ export function planSecrets({ existingSecretNames, typedEmails }) {
 export function generateKey() {
   return randomBytes(32).toString("base64");
 }
+
+/** Where scripts/deploy.mjs writes the config without the R2 bucket; next to wrangler.jsonc, so its relative paths still hold. */
+export const NO_MEDIA_CONFIG = "wrangler.no-media.jsonc";
+
+/**
+ * Whether wrangler's output says R2 isn't enabled on the account (Cloudflare error 10042).
+ * @param {string} output
+ */
+export function isR2Disabled(output) {
+  return /\b10042\b|enable R2/i.test(output);
+}
+
+/**
+ * wrangler.jsonc without its r2_buckets line, so a deploy skips the bucket and the Worker runs without uploads.
+ * shortcut: removes the one-line "r2_buckets" entry by text, so wrangler.jsonc must keep it on one line.
+ * @param {string} config
+ */
+export function removeR2Buckets(config) {
+  const result = config.replace(/^\s*"r2_buckets":.*\n/m, "");
+  if (result === config) throw new Error('wrangler.jsonc has no one-line "r2_buckets" entry to remove.');
+  return result;
+}

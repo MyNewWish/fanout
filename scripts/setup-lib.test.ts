@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildCommand, generateKey, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
+import { readFileSync } from "node:fs";
+import { buildCommand, generateKey, isR2Disabled, parseEmailList, parseSecretNames, planSecrets, removeR2Buckets } from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
   it("first setup: writes the typed emails and generates the encryption key", () => {
@@ -85,5 +86,22 @@ describe("generateKey", () => {
     const script = fileURLToPath(new URL("./generate-key.mjs", import.meta.url));
     const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
     expect(output).toMatch(/^[A-Za-z0-9+/]{43}=\n$/);
+  });
+});
+
+describe("deploying without R2", () => {
+  it("recognises Cloudflare's R2-not-enabled error and nothing else", () => {
+    expect(isR2Disabled("✘ [ERROR] A request to the Cloudflare API failed.\n  Please enable R2 through the Cloudflare Dashboard. [code: 10042]")).toBe(true);
+    expect(isR2Disabled("✘ [ERROR] Authentication error [code: 10000]")).toBe(false);
+  });
+
+  it("drops only the bucket from the real wrangler.jsonc", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const without = removeR2Buckets(config);
+
+    expect(without).not.toContain("r2_buckets");
+    expect(config.split("\n").length - without.split("\n").length).toBe(1);
+    expect(without).toContain('"d1_databases"');
+    expect(() => removeR2Buckets(without)).toThrow();
   });
 });

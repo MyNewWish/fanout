@@ -119,7 +119,8 @@ const BAD_VALUES: BadValueRow[] = [
     severity: "warning",
     value: "ops@example.com",
   },
-  ...(["DB", "MEDIA", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const).map(
+  { name: "a missing MEDIA binding (R2 off: uploads off)", change: (env) => delete (env as Partial<Env>).MEDIA, variable: "MEDIA", severity: "warning", value: null },
+  ...(["DB", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const).map(
     (binding): BadValueRow => ({
       name: `a missing ${binding} binding`,
       change: (env) => delete (env as Partial<Env>)[binding],

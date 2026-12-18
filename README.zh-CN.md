@@ -51,9 +51,9 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库、R2 存储桶和 KV 命名空间，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
+这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库、KV 命名空间，以及（启用了 R2 时）R2 存储桶，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
 
-**点击之前：先启用 R2。** 打开 **dash.cloudflare.com › R2 Object Storage** 启用一次。在免费额度内是 $0，但 Cloudflare 要求绑定付款方式；在启用 R2 之前，部署会报错 `R2 bucket 'fanout-media' not found`。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
+**要上传图片和视频，请启用 R2。** 打开 **dash.cloudflare.com › R2 Object Storage** 启用一次。在免费额度内是 $0，但 Cloudflare 要求绑定付款方式。没有 R2 时，Fanout 照样部署并能发布文字帖子，只是上传功能关闭（管理后台会提示）；之后启用 R2 并重新构建即可开启。Instagram 和 TikTok 每篇帖子都需要文件，所以需要 R2。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
 
 ### 或者用终端
 
@@ -86,7 +86,7 @@ npm run setup
 
 ### 部署失败时
 
-- **`R2 bucket 'fanout-media' not found`**：R2 还没启用。在 **R2 Object Storage** 下启用；如果重试仍然失败，就在那里创建一个名为 `fanout-media` 的存储桶，然后重新部署。
+- **`R2 bucket 'fanout-media' not found`**：构建运行的是 `npx wrangler deploy` 而不是 `npm run deploy`（后者在 R2 未启用时会不带存储桶部署）。把 Worker 的部署命令改为 `npm run deploy`（**Settings › Builds**），或者启用 R2，然后重试。
 - **`The KV Namespace "fanout-oauth-kv" already exists`**：首次部署在创建命名空间之后、上传 Worker 之前失败了，所以重试时无法判断这个命名空间是自己的。在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），或者运行 `npx wrangler kv namespace delete --namespace-id <它的 id>`，然后重试。不要把它的 ID 写进 `wrangler.jsonc`。成功部署一次之后，就不会再出现这个问题。
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。
@@ -113,7 +113,8 @@ Fanout 通过 Worker 变量和密钥（都在首次部署后，于 Cloudflare �
 | `EMAIL_FROM` | 否，用于通知邮件 | 已接入 Cloudflare Email Service 的域名上的发件地址 | 不是邮箱地址，或没有 `EMAIL` 绑定：警告 | 横幅，日志 |
 | `NOTIFY_EMAILS` | 否 | 用英文逗号分隔的邮箱；不设置时，通知邮件发给 `ALLOWED_EMAILS` | 用 `;` 或换行分隔，或某项不是邮箱：警告 | 横幅，日志 |
 | `MEDIA_STORAGE_LIMIT_GB` | 否（默认 1） | Fanout 接受的媒体存储总量，单位 GB，例如 `5`。会超出的上传在存储任何内容之前就被拒绝；**设置 › 媒体存储**显示用量。试用过 Fanout 之后再调高 | 不是正数：警告，并使用默认值。超过 R2 免费的 10 GB：警告，因为 R2 对超出免费额度的存储收费 | 横幅，日志 |
-| `DB`、`MEDIA`、`OAUTH_KV`、`DELIVERY`、`ACCOUNT`、`ASSETS` 绑定 | 是 | 与仓库中的 `wrangler.jsonc` 一致 | 缺失：阻断 | 设置页面，日志 |
+| `MEDIA` 绑定 | 否，用于上传 | 账号启用了 R2 时由 `npm run deploy` 添加 | 缺失：警告，且上传关闭 | 横幅，设置页面，日志 |
+| `DB`、`OAUTH_KV`、`DELIVERY`、`ACCOUNT`、`ASSETS` 绑定 | 是 | 与仓库中的 `wrangler.jsonc` 一致 | 缺失：阻断 | 设置页面，日志 |
 
 登录应用被拒绝时，日志中还会有 GitHub 或 Google 自己的错误码，例如 `incorrect_client_credentials` 或 `redirect_uri_mismatch`。
 

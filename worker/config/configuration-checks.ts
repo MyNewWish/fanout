@@ -20,7 +20,7 @@ import { parseMediaStorageLimitGb } from "../media/storage-limit";
 import { checkKeyMatch } from "./key-check";
 
 /** Bindings the Worker can't run without, as named in wrangler.jsonc. */
-const REQUIRED_BINDINGS = ["DB", "MEDIA", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const;
+const REQUIRED_BINDINGS = ["DB", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const;
 
 /** Where secrets are set in the Cloudflare dashboard, as the start of a fix. */
 const SECRETS_PAGE = `In the Cloudflare dashboard, open ${CLOUDFLARE_SECRETS_PATH}`;
@@ -134,6 +134,16 @@ const checkEmail: ConfigurationCheck = (env) => {
 };
 
 const checkMediaStorageLimit: ConfigurationCheck = (env) => {
+  if (!env.MEDIA) {
+    return [
+      buildWarning(
+        "media_uploads_off",
+        "MEDIA",
+        "R2 wasn't enabled on this Cloudflare account when Fanout was deployed, so uploading images and videos is off. Text posts work.",
+        "Enable R2 in the Cloudflare dashboard (R2 Object Storage; it's free up to 10 GB but asks for a payment method), then run a new build of Fanout: push a commit, or Retry build in the Worker's Builds tab.",
+      ),
+    ];
+  }
   if (env.MEDIA_STORAGE_LIMIT_GB === undefined || env.MEDIA_STORAGE_LIMIT_GB.trim() === "") return [];
   const gb = parseMediaStorageLimitGb(env.MEDIA_STORAGE_LIMIT_GB);
   if (gb === null) {

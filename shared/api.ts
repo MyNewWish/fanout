@@ -175,6 +175,8 @@ export interface Settings {
 
 /** Stored Media against the limit uploads are refused past. */
 export interface MediaStorage {
+  /** False when the Media bucket isn't bound (R2 wasn't enabled when Fanout was deployed): uploads are off. */
+  isEnabled: boolean;
   usedBytes: number;
   limitBytes: number;
 }
@@ -345,6 +347,7 @@ export const CONFIGURATION_PROBLEM_CODES = [
   "email_from_invalid",
   "media_storage_limit_invalid",
   "media_storage_limit_above_free_tier",
+  "media_uploads_off",
 ] as const;
 /** One of CONFIGURATION_PROBLEM_CODES. */
 export type ConfigurationProblemCode = (typeof CONFIGURATION_PROBLEM_CODES)[number];

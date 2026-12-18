@@ -12,7 +12,7 @@
     "dev": "npm run build && wrangler dev",
     "dev:web": "vite",
     "build": "vite build",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm run build && node scripts/deploy.mjs",
     "setup": "node scripts/setup.mjs",
     "generate-key": "node scripts/generate-key.mjs",
     "typecheck": "tsc -p tsconfig.shared.json && tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p tsconfig.node.json",
