@@ -34,6 +34,18 @@ Measured from the session logs, from the v1.1 release to this write-up. **Active
 
 Most of the wall time was mine: creating developer apps, waiting for Meta and Google to accept settings, and posting test messages. Claude was active for about a third of it.
 
+## Tokens and cost
+
+All Opus 5.5, counted from the session logs, subagents included, each API response once:
+
+| | Output | Cache reads | Cache writes | Fresh input | API calls |
+|---|---|---|---|---|---|
+| v2.0 work | 163 k | 35.5 M | 0.95 M | 668 | 271 |
+| Release session (docs, Chinese README, promote workflow) | 32 k | 4.5 M | 97 k | 118 | 51 |
+| **Total** | **195 k** | **40 M** | **1.05 M** | **786** | **322** |
+
+Almost all of it is cache reads: each call re-reads the conversation and code already in context. **Cost: about $15–18**, estimated by comparing with v1.1's tokens and its measured $18.56; no cost screenshot was taken for v2.0.
+
 ## What isn't done
 
 - **Real posts to X, Bluesky, Threads, Instagram and TikTok.**
