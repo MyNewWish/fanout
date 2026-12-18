@@ -1,5 +1,9 @@
 # Fanout
 
+English | [简体中文](README.zh-CN.md)
+
+A lightweight alternative to [Postiz](https://postiz.com) and [TryPost](https://trypost.it), without the complex setup: no server, no Docker, no database to run. One click deploys it to your own Cloudflare account.
+
 A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (your profile and Company Pages), Threads, Instagram, Facebook Pages, Facebook Business Pages, TikTok and YouTube, from the dashboard or from an AI assistant over MCP.
 
 - Schedule posts or send them now, with images and video, to several accounts on each network.
@@ -10,9 +14,39 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 - The **Activity** page shows what you, and the AI assistants you approved, did in Fanout: sign-ins and every change, kept for 90 days.
 - Fanout checks its own configuration and says exactly which variable is wrong and how to fix it (see [Configuration](#configuration)).
 
-> **Status: v1.1, not tested in the real world yet.** Every feature passes its automated tests (406 of them, against fake versions of each network), but no one has yet deployed this release with the button or posted to real accounts with it. Expect rough edges, and please report them.
+> **Status: v2.0, tested with real accounts on Facebook, LinkedIn and YouTube.** It was deployed with the Deploy button and posted text, images and videos to real personal and company accounts (see [What's been tested](#whats-been-tested)). The other networks pass their automated tests (431 of them, against fake versions of each network) but haven't posted to a real account yet.
 >
-> Fanout was specified, designed and built by Claude Code, with a human only making decisions: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, and [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half.
+> Fanout was specified, designed and built almost entirely by Claude Code, with a human only making decisions and clicking through the networks' developer consoles: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half, and [how v2.0 was built](docs/how-v2.0-was-built.md), the first real-world deployment and Company Pages.
+
+| Posts | Accounts | Providers |
+|---|---|---|
+| ![The Posts page: five posted Posts to LinkedIn, Facebook Pages, Facebook Business Pages and YouTube](docs/images/v2.0-posts.png) | ![The Accounts page: connected LinkedIn, Facebook Page, Facebook Business Page and two YouTube channels](docs/images/v2.0-accounts.png) | ![The Providers page: ten networks, each with its developer-app status](docs/images/v2.0-providers.png) |
+
+## What's been tested
+
+"Tested" means posted from a deployed Fanout to a real account; everything else is covered only by the automated tests.
+
+| Network | Real-world status | What was checked |
+|---|---|---|
+| Facebook Pages | Tested | Text posts and a post with an image, to a Page you own yourself |
+| Facebook Business Pages | Tested | A text post to a Page owned by a Business portfolio |
+| LinkedIn (personal) | Tested | Text posts and a post with an image, to a personal profile |
+| LinkedIn Pages | Tested | Posting as a Company Page |
+| YouTube | Tested | Video uploads to two channels |
+| X | Not tested | The developer app is set up, but X charges for every post from prepaid credits, so no real post was sent |
+| Bluesky | Not tested | |
+| Threads | Not tested | |
+| Instagram | Not tested | |
+| TikTok | Not tested | |
+
+| Feature | Real-world status |
+|---|---|
+| Deploy button, setting secrets after deploy | Tested |
+| Sign-in with Google | Tested |
+| Media upload, and deleting Media once it's published | Tested |
+| Token expiry warnings (YouTube's 7-day logins) | Tested |
+| MCP server with Claude as the AI assistant | Tested |
+| Notification emails | Not tested |
 
 ## Deploy
 
@@ -94,6 +128,8 @@ npm run dev                      # builds the dashboard and runs the Worker on h
 npm run check                    # typecheck, tests, build and a dry-run bundle, as CI runs them
 ```
 
+Locally, wrangler simulates D1, R2, KV and the Durable Objects, keeping their data in SQLite files under `.wrangler/state/`; delete that folder to start fresh.
+
 | Folder | What's in it |
 |---|---|
 | `worker/` | The Cloudflare Worker: API, scheduler, Providers, MCP server |
@@ -108,6 +144,17 @@ Read [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md) b
 ## Contributing
 
 Every source file starts with the license header in section 8 of [CODING_STANDARDS.md](CODING_STANDARDS.md); `npm run lint` (part of `npm run check` and CI) fails when one is missing. The Provider docs are generated: after changing a Provider's guide, run `npm run docs`, or the tests fail. Contributions are accepted under the same AGPL-3.0 license.
+
+## How it was built
+
+Fanout was built by Claude Code (Opus 5.5). A human asked questions, made decisions, and clicked through the networks' developer consoles; Claude wrote the spec, the tickets, every line of code, the tests and the docs, and opened and merged every pull request.
+
+| Release | What it added | Automation | Claude active time | Wall time | Human messages | Claude cost |
+|---|---|---|---|---|---|---|
+| [v0.1.0](docs/how-it-was-built.md) | The whole app: 8 networks, dashboard, scheduler, MCP server | Spec, 25 tickets, code and review all by Claude; 14 tickets in a row with no human message | about 6 h | 17.5 h | about 10 that made a decision | $91.03 |
+| [v1.1](docs/how-v1.1-was-built.md) | Security hardening: Activity log, configuration checks | Security scan, 2 specs, 7 tickets by up to 3 parallel agents, two-axis review | 41 min (plus 69 min of subagents in parallel) | 1 h 20 min | 15 | $18.56 |
+| [v2.0](docs/how-v2.0-was-built.md) | First real deployment, Company Pages, 1 GB Media limit | Every bug found in real use was diagnosed, fixed, tested and merged by Claude; the human did the console work | about 2 h 40 min (plus 18 min of subagents) | about 7.5 h | 52, mostly questions and pasted errors | not captured |
+| **Total** | 10 networks, 431 automated tests | No code written by a human | **about 9.5 h** | **about 26 h** | **about 77** | **$109.59 for v0.1.0 and v1.1** |
 
 ## License
 
