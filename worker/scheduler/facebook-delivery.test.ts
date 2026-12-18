@@ -18,6 +18,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("asks for business_management so Pages owned by a Business portfolio are listed", async () => {
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/facebook/connect", {});
+
+  const scopes = new URL(body.redirectUrl).searchParams.get("scope")?.split(",");
+
+  expect(scopes).toEqual(expect.arrayContaining(["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"]));
+});
+
 it("connects every Page at once and posts a link to each of them", async () => {
   const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/facebook/connect", {});
   const callback = await world.call("GET", `/oauth/facebook/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
