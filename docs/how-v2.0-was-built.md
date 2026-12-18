@@ -1,6 +1,6 @@
 # How Fanout v2.0 was built: the first real deployment, and Company Pages
 
-v2.0 is the release where Fanout left the test suite. v0.1.0 ([how it was built](how-it-was-built.md)) and v1.1 ([how it was built](how-v1.1-was-built.md)) had only been run against fake versions of each network. For v2.0 I deployed it with the Deploy button, connected real accounts and posted to them. Every problem that turned up was fixed by Claude Code, which also wrote, tested and merged the code. I wrote no code. I clicked through Cloudflare, Meta, LinkedIn, Google and X developer consoles, pasted errors back, and made decisions.
+v2.0 is the release where Fanout left the test suite. v0.1.0 ([how it was built](how-v1.0-was-built.md)) and v1.1 ([how it was built](how-v1.1-was-built.md)) had only been run against fake versions of each network. For v2.0 I deployed it with the Deploy button, connected real accounts and posted to them. Every problem that turned up was fixed by Claude Code, which also wrote, tested and merged the code. I wrote no code. I clicked through Cloudflare, Meta, LinkedIn, Google and X developer consoles, pasted errors back, and made decisions.
 
 ## What changed in v2.0
 
