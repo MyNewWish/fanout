@@ -12,7 +12,7 @@ const CREATE_LEDGER_SQL =
 export class OldDatabaseError extends Error {
   constructor() {
     super(
-      'This database is from Fanout v2, which this version can\'t upgrade. In Cloudflare, delete the D1 database named "fanout" (Storage & Databases › D1), deploy again, then connect your Accounts again.',
+      'This database is from Fanout v2, which this version can\'t upgrade. In Cloudflare, delete the D1 database named "fanout" (Storage & Databases › D1), remove the Worker\'s DB binding (Workers & Pages › fanout › Settings › Bindings), deploy again, then connect your Accounts again.',
     );
   }
 }

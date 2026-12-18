@@ -91,7 +91,7 @@ npm run setup
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。
 
-**从 v2.x 升级：** 这个版本把 Provider 改名为 Connector（连接器），并移除了 YouTube。它无法升级 v2 的数据库，所以需要用新的 D1 数据库重新部署，再重新连接你的账号（见[这项决定](docs/adr/0001-connector-name-and-fresh-deployment.md)）。
+**从 v2.x 升级：** 这个版本把 Provider 改名为 Connector（连接器），并移除了 YouTube。它无法升级 v2 的数据库。请在 Cloudflare 中删除 D1 数据库 `fanout`，再移除 Worker 的 `DB` 绑定（**Workers & Pages › fanout › Settings › Bindings**）：否则 wrangler 会去查找已删除的数据库，并报错 "could not be found [code: 7404]"。然后重新部署（会创建新数据库），再重新连接你的账号（见[这项决定](docs/adr/0001-connector-name-and-fresh-deployment.md)）。
 
 ## 配置
 

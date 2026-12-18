@@ -91,7 +91,7 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 
-**Coming from v2.x:** this release renamed Providers to Connectors and removed YouTube. It can't upgrade a v2 database, so deploy it fresh, with a new D1 database, and connect your Accounts again (see [the decision](docs/adr/0001-connector-name-and-fresh-deployment.md)).
+**Coming from v2.x:** this release renamed Providers to Connectors and removed YouTube. It can't upgrade a v2 database. In Cloudflare, delete the D1 database `fanout`, then remove the Worker's `DB` binding (**Workers & Pages › fanout › Settings › Bindings**): wrangler otherwise looks up the deleted database and fails with "could not be found [code: 7404]". Deploy again, which creates a new database, and connect your Accounts again (see [the decision](docs/adr/0001-connector-name-and-fresh-deployment.md)).
 
 ## Configuration
 
