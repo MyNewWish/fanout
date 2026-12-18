@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Facebook Pages through the Worker (seam 1): several Pages from one connect, each posted to once.
+// Both Facebook Providers through the Worker (seam 1): their scopes, and several Pages from one connect, each posted to once.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AccountSummary, PostDetail } from "../../shared/api";
 import { createFakeFacebook } from "../testing/fake-facebook";
@@ -18,12 +18,22 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("asks for business_management so Pages owned by a Business portfolio are listed", async () => {
+it("asks Facebook Pages for the three Page scopes only", async () => {
   const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/facebook/connect", {});
 
   const scopes = new URL(body.redirectUrl).searchParams.get("scope")?.split(",");
 
-  expect(scopes).toEqual(expect.arrayContaining(["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"]));
+  expect(scopes).toEqual(["pages_show_list", "pages_manage_posts", "pages_read_engagement"]);
+});
+
+it("asks Facebook Business Pages for business_management too, so Business-portfolio Pages are listed", async () => {
+  await world.call("PUT", "/api/providers/facebook_business/app", { values: { appId: "1234567890", appSecret: "fb-secret" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/facebook_business/connect", {});
+
+  const url = new URL(body.redirectUrl);
+
+  expect(url.searchParams.get("scope")?.split(",")).toEqual(["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"]);
+  expect(url.searchParams.get("redirect_uri")).toMatch(/\/oauth\/facebook_business\/callback$/);
 });
 
 it("connects every Page at once and posts a link to each of them", async () => {

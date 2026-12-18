@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-/** Facebook Pages: the Pages a person manages, connected through their own Meta app. */
+/**
+ * Facebook Pages: the Pages a person owns directly, connected through their own Meta app. Pages owned by
+ * a Business portfolio need business_management and are connected through Facebook Business Pages.
+ */
 import { createFacebookPageProvider } from "./facebook-pages";
 
-// business_management: without it, Meta leaves Pages owned by a Business portfolio out of the Page list.
-const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"];
+const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement"];
 
 /** The Facebook Pages Provider. */
 export const facebookProvider = createFacebookPageProvider({
   id: "facebook",
   name: "Facebook Pages",
   guide: {
-    summary: "Posts to the Facebook Pages you manage through your own Meta app; free.",
+    summary: "Posts to the Facebook Pages you own yourself through your own Meta app; free.",
     portalUrl: "https://developers.facebook.com/apps",
     docsUrl: "https://developers.facebook.com/docs/pages-api",
     estimatedMinutes: 15,
@@ -24,7 +26,7 @@ export const facebookProvider = createFacebookPageProvider({
       },
       {
         title: "Add the permissions",
-        body: "Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts**, **pages_read_engagement** and **business_management**. Fanout needs business_management to see Pages that a Business portfolio (Meta Business Suite) owns.",
+        body: "Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts** and **pages_read_engagement**. For Pages that a Business portfolio (Meta Business Suite) owns, set up **Facebook Business Pages** instead.",
       },
       {
         title: "Add the redirect URL",
@@ -38,9 +40,8 @@ export const facebookProvider = createFacebookPageProvider({
     ],
     testModeNotes: [
       "While the app is in Development mode, it posts only to Pages of people with a role on the app. Your own Pages are fine.",
-      "If you added the app before business_management was asked for, connect again and choose your Pages and Business portfolio.",
     ],
   },
   scopes: SCOPES,
-  noPagesMessage: "Facebook found no Pages. Make sure you manage a Page and chose it when signing in, and that your Meta app has the business_management permission.",
+  noPagesMessage: "Facebook found no Pages. Make sure you own a Page and chose it when signing in. Pages owned by a Business portfolio are connected through Facebook Business Pages.",
 });
