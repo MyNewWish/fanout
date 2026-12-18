@@ -26,7 +26,7 @@ import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { isKeyMismatch, KeyMismatchError } from "./config/key-check";
-import { ensureMigrated } from "./db/migrate";
+import { ensureMigrated, OldDatabaseError } from "./db/migrate";
 import type { Env } from "./env";
 import type { AppEnv } from "./http/app-env";
 import { createErrorResponse } from "./http/errors";
@@ -52,6 +52,7 @@ app.use(async (c, next) => {
     await ensureMigrated(c.env.DB);
   } catch (error) {
     console.error("migrations failed", error);
+    if (error instanceof OldDatabaseError) return createErrorResponse("internal", error.message);
     return createErrorResponse("internal", "The database isn't ready. Try again in a moment.");
   }
   await next();
