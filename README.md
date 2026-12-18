@@ -37,7 +37,7 @@ npm run setup
 
 ### After deploying
 
-1. **Secrets.** Open your Fanout's URL. Until it's set up, it shows a setup page listing what's missing. In the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**, add these as secrets:
+1. **Secrets.** Open your Fanout's URL. Until it's set up, it shows a setup page listing what's missing. In the Cloudflare dashboard, under **Workers & Pages › fanout › Settings › Variables and Secrets**, add these. Choose **Type: Secret** for `ENCRYPTION_KEY` and the sign-in app secret (`AUTH_GITHUB_SECRET` or `AUTH_GOOGLE_SECRET`), so they stay hidden. The others can be **Text**. Deploys keep both kinds:
    - **`ALLOWED_EMAILS`**: who may sign in, separated by commas (not semicolons or new lines).
    - **`ENCRYPTION_KEY`**: a random key of at least 32 characters. It protects every saved login and Provider App secret and signs Media links. The setup page offers one, made in your browser, with a **Copy** button. With the repo cloned, `npm run generate-key` makes one too (any OS), or use `openssl rand -base64 32`. Keep it safe: changing it later means reconnecting each Account and saving each Provider App again. If it changes by mistake, putting the old key back fixes everything.
    - **A sign-in app**: the setup page shows the exact callback URLs and the steps to create a GitHub or Google sign-in app. Save its ID and secret as `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` (or `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`).
