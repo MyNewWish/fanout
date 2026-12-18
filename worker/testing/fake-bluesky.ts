@@ -20,7 +20,7 @@ export interface CreatedBlueskyPost {
   embed: { $type: string } | undefined;
 }
 
-/** A JWT with an `exp` an hour ahead, so the Provider doesn't renew the session. */
+/** A JWT with an `exp` an hour ahead, so the Connector doesn't renew the session. */
 function createAccessJwt(): string {
   const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).replace(/=+$/, "");
   return `eyJhbGciOiJIUzI1NiJ9.${payload}.sig`;

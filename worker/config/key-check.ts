@@ -18,10 +18,10 @@ const KEY_CHECK_TEXT = "fanout encryption key check";
 const KEY_CHECK_SETTING = "encryption_key_check";
 const NOTIFIED_SETTING = "encryption_key_mismatch_notified";
 
-const KEY_MISMATCH_MESSAGE = "ENCRYPTION_KEY doesn't match the key your saved logins and Provider App secrets were encrypted with, so Fanout can't read them.";
+const KEY_MISMATCH_MESSAGE = "ENCRYPTION_KEY doesn't match the key your saved logins and Connector App secrets were encrypted with, so Fanout can't read them.";
 const KEY_MISMATCH_FIX =
   `If it was changed by mistake, put the previous ENCRYPTION_KEY back (Cloudflare dashboard › ${CLOUDFLARE_SECRETS_PATH}) and everything works again. ` +
-  "To start over with the new key instead, open Storage & Databases › D1 › fanout › Console, run `DELETE FROM provider_apps; DELETE FROM accounts;`, then save each Provider App and connect each Account again.";
+  "To start over with the new key instead, open Storage & Databases › D1 › fanout › Console, run `DELETE FROM connector_apps; DELETE FROM accounts;`, then save each Connector App and connect each Account again.";
 
 /** Saved data can't be decrypted with the current ENCRYPTION_KEY. */
 export class KeyMismatchError extends Error {

@@ -8,7 +8,7 @@
  */
 import { DEFAULT_MEDIA_STORAGE_LIMIT_GB, type MediaStorage } from "../../shared/api";
 import type { Env } from "../env";
-import { MediaRejectedError } from "./media-store";
+import { MediaRejectedError, readBucket } from "./media-store";
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -27,7 +27,7 @@ function readLimitBytes(env: Env): number {
 /** Stored Media and the limit. */
 export async function readMediaStorage(env: Env): Promise<MediaStorage> {
   const row = await env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS used FROM media WHERE deleted_at IS NULL").first<{ used: number }>();
-  return { usedBytes: row?.used ?? 0, limitBytes: readLimitBytes(env) };
+  return { isEnabled: Boolean(env.MEDIA), usedBytes: row?.used ?? 0, limitBytes: readLimitBytes(env) };
 }
 
 function describeGb(bytes: number): string {
@@ -36,6 +36,7 @@ function describeGb(bytes: number): string {
 
 /** Throws MediaRejectedError when `sizeBytes` more would take stored Media past the limit. */
 export async function checkStorageRoom(env: Env, sizeBytes: number): Promise<void> {
+  readBucket(env);
   const { usedBytes, limitBytes } = await readMediaStorage(env);
   if (usedBytes + sizeBytes <= limitBytes) return;
   throw new MediaRejectedError(

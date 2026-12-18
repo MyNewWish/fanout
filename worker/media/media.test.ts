@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ApiError, Page, PostDetail, PostSummary, Settings } from "../../shared/api";
 import type { Media } from "../../shared/domain";
+import type { Env } from "../env";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
@@ -90,7 +91,7 @@ describe("the media storage limit", () => {
 
     const settings = (await world.call<Settings>("GET", "/api/settings")).body;
 
-    expect(settings.mediaStorage).toEqual({ usedBytes: 2048, limitBytes: GB / 2 });
+    expect(settings.mediaStorage).toEqual({ isEnabled: true, usedBytes: 2048, limitBytes: GB / 2 });
   });
 });
 
@@ -294,5 +295,28 @@ describe("posting media to Bluesky", () => {
     });
 
     expect(second.body.error).toMatchObject({ code: "validation", field: "mediaIds" });
+  });
+});
+
+describe("without R2 (no MEDIA binding)", () => {
+  beforeEach(() => {
+    delete (world.env as Partial<Env>).MEDIA;
+  });
+
+  it("refuses uploads with how to turn them on, and says so in Settings", async () => {
+    const refused = await upload("image/jpeg");
+    const settings = (await world.call<Settings>("GET", "/api/settings")).body;
+
+    expect(refused.status).toBe(400);
+    expect((refused.body as ApiError).error.message).toMatch(/Uploads are off because R2 isn't enabled.*run a new build/);
+    expect(settings.mediaStorage.isEnabled).toBe(false);
+  });
+
+  it("still publishes text posts", async () => {
+    const { body: post } = await world.call<PostDetail>("POST", "/api/posts", { text: "hi", accountIds: [ana.id], mediaIds: [], schedule: { kind: "now" } });
+    await world.env.DELIVERY.runAlarms();
+
+    expect((await world.readPost(post.post.id)).post.status).toBe("published");
+    expect(world.countBlueskyCreates()).toBe(1);
   });
 });

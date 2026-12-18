@@ -17,8 +17,8 @@ beforeEach(async () => {
   world = await createPostingHarness();
   fakeThreads.reset();
   for (const [route, handler] of Object.entries(fakeThreads.routes)) world.network.on(route, handler);
-  await world.call("PUT", "/api/providers/threads/app", { values: { appId: "1234567890", appSecret: "th-secret" } });
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/threads/connect", {});
+  await world.call("PUT", "/api/connectors/threads/app", { values: { appId: "1234567890", appSecret: "th-secret" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/threads/connect", {});
   await world.call("GET", `/oauth/threads/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
   profile = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body[0]!;
 });

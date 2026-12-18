@@ -76,19 +76,12 @@ async function main() {
     process.exit(1);
   }
 
-  printStage(3, "Building and deploying (creates the D1 database `fanout`, the R2 bucket `fanout-media` and a KV namespace)");
+  printStage(3, "Building and deploying (creates the D1 database `fanout`, a KV namespace, and the R2 bucket `fanout-media` when R2 is enabled)");
   runOrExit("npm", ["run", "build"]);
-  const deployed = runWrangler(["deploy"], { shouldCapture: true });
+  const deployed = run("node", ["scripts/deploy.mjs"], { shouldCapture: true });
   process.stdout.write(deployed.stdout);
   process.stderr.write(deployed.stderr);
-  if (deployed.status !== 0) {
-    if (/R2|10042/i.test(deployed.stdout + deployed.stderr)) {
-      console.error(
-        "\nR2 isn't enabled on this account yet. Open dash.cloudflare.com › R2 and enable it (it's $0 on the free tier, though Cloudflare asks for a card), then run `npm run setup` again.",
-      );
-    }
-    process.exit(1);
-  }
+  if (deployed.status !== 0) process.exit(1);
   const url = (deployed.stdout.match(/https:\/\/[^\s]+\.workers\.dev/) ?? [])[0];
 
   printStage(4, "Saving secrets");

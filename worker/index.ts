@@ -16,7 +16,7 @@ import { mediaApiRoutes, mediaLinkRoutes } from "./api/media-routes";
 import { notificationRoutes } from "./api/notification-routes";
 import { buildBootstrap } from "./api/bootstrap";
 import { postRoutes } from "./api/post-routes";
-import { providerRoutes } from "./api/provider-routes";
+import { connectorRoutes } from "./api/connector-routes";
 import { settingsRoutes } from "./api/settings-routes";
 import { rearmLostDeliveries } from "./scheduler/run-delivery";
 import { sweepMedia } from "./media/media-cleanup";
@@ -26,7 +26,7 @@ import { authRoutes } from "./auth/routes";
 import { deleteExpiredSessions, requireSession } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { isKeyMismatch, KeyMismatchError } from "./config/key-check";
-import { ensureMigrated } from "./db/migrate";
+import { ensureMigrated, OldDatabaseError } from "./db/migrate";
 import type { Env } from "./env";
 import type { AppEnv } from "./http/app-env";
 import { createErrorResponse } from "./http/errors";
@@ -52,6 +52,7 @@ app.use(async (c, next) => {
     await ensureMigrated(c.env.DB);
   } catch (error) {
     console.error("migrations failed", error);
+    if (error instanceof OldDatabaseError) return createErrorResponse("internal", error.message);
     return createErrorResponse("internal", "The database isn't ready. Try again in a moment.");
   }
   await next();
@@ -73,7 +74,7 @@ const signedIn = new Hono<AppEnv>();
 signedIn.use(requireSession());
 signedIn.use(attachActor());
 signedIn.get("/bootstrap", async (c) => c.json(await buildBootstrap(c.env, c.get("email"), new URL(c.req.url).origin)));
-signedIn.route("/providers", providerRoutes);
+signedIn.route("/connectors", connectorRoutes);
 signedIn.route("/accounts", accountRoutes);
 signedIn.route("/posts", postRoutes);
 signedIn.route("/settings", settingsRoutes);

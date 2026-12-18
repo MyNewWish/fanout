@@ -2,8 +2,8 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** A fake Facebook: the login, two managed Pages (one in a Business portfolio), photos (published or not), feed posts and videos. */
-import { GRAPH_VERSION } from "../providers/meta/graph";
-import type { Routes } from "./provider-contract";
+import { GRAPH_VERSION } from "../connectors/meta/graph";
+import type { Routes } from "./connector-contract";
 
 export const FACEBOOK_API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 export const FACEBOOK_FEED = `POST ${FACEBOOK_API}/*/feed`;

@@ -5,7 +5,19 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildCommand, generateKey, parseEmailList, parseSecretNames, planSecrets } from "./setup-lib.mjs";
+import { readFileSync } from "node:fs";
+import {
+  buildCommand,
+  findExistingKvName,
+  findKvNamespaceId,
+  generateKey,
+  isR2Disabled,
+  parseEmailList,
+  parseSecretNames,
+  planSecrets,
+  removeR2Buckets,
+  setKvNamespaceId,
+} from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
   it("first setup: writes the typed emails and generates the encryption key", () => {
@@ -85,5 +97,46 @@ describe("generateKey", () => {
     const script = fileURLToPath(new URL("./generate-key.mjs", import.meta.url));
     const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
     expect(output).toMatch(/^[A-Za-z0-9+/]{43}=\n$/);
+  });
+});
+
+describe("deploying without R2", () => {
+  it("recognises Cloudflare's R2-not-enabled error and nothing else", () => {
+    expect(isR2Disabled("✘ [ERROR] A request to the Cloudflare API failed.\n  Please enable R2 through the Cloudflare Dashboard. [code: 10042]")).toBe(true);
+    expect(isR2Disabled("✘ [ERROR] Authentication error [code: 10000]")).toBe(false);
+  });
+
+  it("drops only the bucket from the real wrangler.jsonc", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const without = removeR2Buckets(config);
+
+    expect(without).not.toContain("r2_buckets");
+    expect(config.split("\n").length - without.split("\n").length).toBe(1);
+    expect(without).toContain('"d1_databases"');
+    expect(() => removeR2Buckets(without)).toThrow();
+  });
+});
+
+describe("reusing a KV namespace an earlier deploy created", () => {
+  const refusal = `✘ [ERROR] Couldn't provision KV Namespace binding "OAUTH_KV" for Worker "fanout".\n  The KV Namespace "fanout-oauth-kv" already exists. A previous deploy may have created it before the Worker upload failed.`;
+
+  it("finds the namespace name in wrangler's refusal, and nothing in other errors", () => {
+    expect(findExistingKvName(refusal)).toBe("fanout-oauth-kv");
+    expect(findExistingKvName("✘ [ERROR] Authentication error [code: 10000]")).toBeNull();
+  });
+
+  it("finds its id in the namespace list", () => {
+    const listed = 'Some banner\n[{ "id": "aaa", "title": "other" }, { "id": "bbb", "title": "fanout-oauth-kv" }]';
+
+    expect(findKvNamespaceId(listed, "fanout-oauth-kv")).toBe("bbb");
+    expect(findKvNamespaceId(listed, "missing")).toBeNull();
+    expect(findKvNamespaceId("not json", "fanout-oauth-kv")).toBeNull();
+  });
+
+  it("points the real wrangler.jsonc's OAUTH_KV binding at it", () => {
+    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+
+    expect(setKvNamespaceId(config, "bbb")).toContain('{ "binding": "OAUTH_KV", "id": "bbb" }');
+    expect(() => setKvNamespaceId("{}", "bbb")).toThrow();
   });
 });

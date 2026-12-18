@@ -45,7 +45,7 @@ async function readBootstrapProblems(env: Env): Promise<ConfigurationProblem[]> 
 async function seedAccountFromOlderVersion(env: FakeEnv): Promise<void> {
   await readSetup(env); // migrates the database
   env.DB.sqlite.prepare(
-    `INSERT INTO accounts (id, provider_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
+    `INSERT INTO accounts (id, connector_id, platform_user_id, label, status, tokens_encrypted, meta, created_at)
      VALUES ('acc_old', 'bluesky', 'did:plc:old', 'old', 'active', ?, '{}', 0)`,
   ).run(await encryptJson(env.ENCRYPTION_KEY, { accessToken: "t" }));
 }
@@ -98,7 +98,6 @@ const BAD_VALUES: BadValueRow[] = [
     value: null,
   },
   { name: "EMAIL_FROM without the EMAIL binding", change: (env) => (env.EMAIL_FROM = "alerts@example.com"), variable: "EMAIL", severity: "warning", value: "alerts@example.com" },
-  { name: "the EMAIL binding without EMAIL_FROM", change: (env) => (env.EMAIL = {} as SendEmail), variable: "EMAIL_FROM", severity: "warning", value: null },
   {
     name: "an EMAIL_FROM that isn't an email address",
     change: (env) => Object.assign(env, { EMAIL: {} as SendEmail, EMAIL_FROM: "alerts-at-example" }),
@@ -120,7 +119,8 @@ const BAD_VALUES: BadValueRow[] = [
     severity: "warning",
     value: "ops@example.com",
   },
-  ...(["DB", "MEDIA", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const).map(
+  { name: "a missing MEDIA binding (R2 off: uploads off)", change: (env) => delete (env as Partial<Env>).MEDIA, variable: "MEDIA", severity: "warning", value: null },
+  ...(["DB", "OAUTH_KV", "DELIVERY", "ACCOUNT", "ASSETS"] as const).map(
     (binding): BadValueRow => ({
       name: `a missing ${binding} binding`,
       change: (env) => delete (env as Partial<Env>)[binding],

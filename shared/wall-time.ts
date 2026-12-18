@@ -50,10 +50,3 @@ export function formatZoneOffset(timeZone: string, nowAt = Date.now()): string {
   const rest = Math.abs(minutes) % 60;
   return `UTC${sign}${hours}${rest ? `:${String(rest).padStart(2, "0")}` : ""}`;
 }
-
-/** The first moment of the day that `at` falls on, in a time zone. */
-export function findStartOfDay(at: number, timeZone: string): number {
-  const p = readWallParts(at, timeZone);
-  const pad = (n: number | undefined) => String(n ?? 0).padStart(2, "0");
-  return fromWallTime(`${p.year}-${pad(p.month)}-${pad(p.day)}T00:00`, timeZone)!;
-}

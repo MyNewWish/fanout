@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
-// Providers and Accounts through the Worker (spec, seam 1), with Bluesky as the example Provider.
+// Connectors and Accounts through the Worker (spec, seam 1), with Bluesky as the example Connector.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountSummary, ProviderDetail, ProviderSummary } from "../../shared/api";
+import type { AccountSummary, ConnectorDetail, ConnectorSummary } from "../../shared/api";
 import worker from "../index";
 import { createFakeContext, createFakeEnv, type FakeD1 } from "../testing/fake-env";
 import { createFakeNetwork, type FakeNetwork } from "../testing/fake-network";
@@ -43,24 +43,24 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
 }
 
 async function connectBluesky(handle: string): Promise<Response> {
-  return call("POST", "/api/providers/bluesky/connect", { values: { identifier: handle, appPassword: "good-app-password" } });
+  return call("POST", "/api/connectors/bluesky/connect", { values: { identifier: handle, appPassword: "good-app-password" } });
 }
 
-describe("Providers", () => {
+describe("Connectors", () => {
   it("lists Bluesky as ready to connect, with no developer app needed", async () => {
-    const providers = (await (await call("GET", "/api/providers")).json()) as ProviderSummary[];
+    const connectors = (await (await call("GET", "/api/connectors")).json()) as ConnectorSummary[];
 
-    expect(providers.find((p) => p.id === "bluesky")).toMatchObject({
+    expect(connectors.find((p) => p.id === "bluesky")).toMatchObject({
       name: "Bluesky",
       isAppConfigured: true,
       accountCount: 0,
-      setupUrl: "/providers/bluesky",
+      setupUrl: "/connectors/bluesky",
       content: { maxChars: 300, charCount: "graphemes" },
     });
   });
 
-  it("gives the wizard everything about a Provider", async () => {
-    const detail = (await (await call("GET", "/api/providers/bluesky")).json()) as ProviderDetail;
+  it("gives the wizard everything about a Connector", async () => {
+    const detail = (await (await call("GET", "/api/connectors/bluesky")).json()) as ConnectorDetail;
 
     expect(detail).toMatchObject({ connectKind: "credentials", callbackUrl: null, appFields: [], savedSecretKeys: [], appValues: {} });
     expect(detail.guide.steps.map((s) => s.title)).toEqual(["Create an app password"]);
@@ -68,8 +68,8 @@ describe("Providers", () => {
     expect(detail.optionsSchema).toMatchObject({ type: "object" });
   });
 
-  it("answers not_found for a Provider that doesn't exist", async () => {
-    const response = await call("GET", "/api/providers/myspace");
+  it("answers not_found for a Connector that doesn't exist", async () => {
+    const response = await call("GET", "/api/connectors/myspace");
 
     expect(response.status).toBe(404);
   });
@@ -80,10 +80,10 @@ describe("Accounts", () => {
     const first = (await (await connectBluesky("ana.bsky.social")).json()) as { accounts: AccountSummary[] };
     await connectBluesky("studio.bsky.social");
     const accounts = (await (await call("GET", "/api/accounts")).json()) as AccountSummary[];
-    const providers = (await (await call("GET", "/api/providers")).json()) as ProviderSummary[];
+    const connectors = (await (await call("GET", "/api/connectors")).json()) as ConnectorSummary[];
 
     expect(first.accounts).toHaveLength(1);
-    expect(accounts.map((a) => [a.providerId, a.label, a.platformUserId, a.status])).toEqual([
+    expect(accounts.map((a) => [a.connectorId, a.label, a.platformUserId, a.status])).toEqual([
       ["bluesky", "ana.bsky.social", "did:plc:ana", "active"],
       ["bluesky", "studio.bsky.social", "did:plc:studio", "active"],
     ]);
@@ -93,7 +93,7 @@ describe("Accounts", () => {
       [1666, 1666, "declared"],
       [11_666, 11_666, "declared"],
     ]);
-    expect(providers.find((p) => p.id === "bluesky")?.accountCount).toBe(2);
+    expect(connectors.find((p) => p.id === "bluesky")?.accountCount).toBe(2);
   });
 
   it("updates the login when the same account connects again, keeping its label", async () => {
@@ -107,7 +107,7 @@ describe("Accounts", () => {
   });
 
   it("explains a wrong app password without connecting anything", async () => {
-    const response = await call("POST", "/api/providers/bluesky/connect", { values: { identifier: "ana.bsky.social", appPassword: "wrong" } });
+    const response = await call("POST", "/api/connectors/bluesky/connect", { values: { identifier: "ana.bsky.social", appPassword: "wrong" } });
     const list = (await (await call("GET", "/api/accounts")).json()) as AccountSummary[];
 
     expect(response.status).toBe(400);
@@ -116,8 +116,8 @@ describe("Accounts", () => {
   });
 
   it("asks for required fields and checks their pattern before calling the network", async () => {
-    const missing = await call("POST", "/api/providers/bluesky/connect", { values: { identifier: "ana.bsky.social" } });
-    const badPds = await call("POST", "/api/providers/bluesky/connect", {
+    const missing = await call("POST", "/api/connectors/bluesky/connect", { values: { identifier: "ana.bsky.social" } });
+    const badPds = await call("POST", "/api/connectors/bluesky/connect", {
       values: { identifier: "ana.bsky.social", appPassword: "good-app-password", service: "http://insecure.example" },
     });
 
@@ -163,11 +163,11 @@ describe("Accounts", () => {
     expect(hints).toEqual({ notices: [], choicesByOption: {}, disabledOptions: [], maxVideoDurationMs: 180_000 });
   });
 
-  it("includes Providers and Accounts in the bootstrap", async () => {
+  it("includes Connectors and Accounts in the bootstrap", async () => {
     await connectBluesky("ana.bsky.social");
 
     const bootstrap = await (await call("GET", "/api/bootstrap")).json();
 
-    expect(bootstrap).toMatchObject({ providers: expect.arrayContaining([expect.objectContaining({ id: "bluesky", accountCount: 1 })]), accounts: [expect.objectContaining({ label: "ana.bsky.social" })] });
+    expect(bootstrap).toMatchObject({ connectors: expect.arrayContaining([expect.objectContaining({ id: "bluesky", accountCount: 1 })]), accounts: [expect.objectContaining({ label: "ana.bsky.social" })] });
   });
 });

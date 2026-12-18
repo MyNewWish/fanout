@@ -26,7 +26,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function connectBluesky(handle: string): Promise<AccountSummary> {
-  const { body } = await call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", { values: { identifier: handle, appPassword: BLUESKY_APP_PASSWORD } });
+  const { body } = await call<{ accounts: AccountSummary[] }>("POST", "/api/connectors/bluesky/connect", { values: { identifier: handle, appPassword: BLUESKY_APP_PASSWORD } });
   return body.accounts[0]!;
 }
 
@@ -169,7 +169,7 @@ describe("disconnecting an account", () => {
 });
 
 describe("checking a post before it is accepted", () => {
-  it("refuses text longer than a chosen Provider allows, naming the Provider", async () => {
+  it("refuses text longer than a chosen Connector allows, naming the Connector", async () => {
     const ana = await connectBluesky("ana.bsky.social");
 
     const { status, body } = await call<ApiError>("POST", "/api/posts", { text: "a".repeat(301), accountIds: [ana.id], schedule: { kind: "now" } });
@@ -213,7 +213,7 @@ describe("the posts list", () => {
 
     expect(page1.items.map((p) => p.text)).toEqual(["third", "second"]);
     expect(page2).toMatchObject({ items: [expect.objectContaining({ text: "first" })], nextCursor: null });
-    expect(page1.items[0]?.deliveries).toEqual([expect.objectContaining({ accountId: ana.id, providerId: "bluesky", status: "published" })]);
+    expect(page1.items[0]?.deliveries).toEqual([expect.objectContaining({ accountId: ana.id, connectorId: "bluesky", status: "published" })]);
     expect(published.items).toHaveLength(3);
   });
 

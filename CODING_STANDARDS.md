@@ -1,12 +1,12 @@
 # Coding standards
 
-One style for the whole project: Worker, dashboard, MCP server and every Provider. Code review checks these rules. Where a rule says "never", there is no exception unless the rule lists one.
+One style for the whole project: Worker, dashboard, MCP server and every Connector. Code review checks these rules. Where a rule says "never", there is no exception unless the rule lists one.
 
 ## 1. Vocabulary
 
 Use only the terms in `GLOSSARY.md` in identifiers, comments, API paths, UI text and tickets. In particular:
 
-- Say **Provider**, never "platform", "network" or "channel", for an integration. "Network" is allowed only in prose about the outside service ("the network's API").
+- Say **Connector**, never "platform", "network" or "channel", for an integration. "Network" is allowed only in prose about the outside service ("the network's API").
 - Say **Account**, never "profile", "connection" or "integration".
 - Say **Delivery** for one Post going to one Account, and **Step** for one alarm run of it.
 
@@ -16,7 +16,7 @@ Use only the terms in `GLOSSARY.md` in identifiers, comments, API paths, UI text
 
 | Kind | Style | Example |
 |---|---|---|
-| Types, interfaces, classes | PascalCase noun | `PostDetail`, `ProviderError` |
+| Types, interfaces, classes | PascalCase noun | `PostDetail`, `ConnectorError` |
 | Functions, methods | camelCase, starts with a verb | `buildMcpTools`, `exchangeCode` |
 | Variables, fields, parameters | camelCase noun | `scheduledAt`, `accountIds` |
 | Module-level constant values | SCREAMING_SNAKE | `RETRY_POLICY`, `MAX_UPLOAD_BYTES` |
@@ -30,7 +30,7 @@ Names from an outside protocol keep their original spelling (`readOnlyHint` in M
 ### Ids
 
 - Every id is a branded type named `<Entity>Id` (`PostId`, `McpClientId`).
-- The one exception is `ProviderId`: a plain lower-case slug that a Provider module declares, so adding a Provider never edits a shared type.
+- The one exception is `ConnectorId`: a plain lower-case slug that a Connector module declares, so adding a Connector never edits a shared type.
 
 ### Booleans
 
@@ -47,7 +47,7 @@ A boolean reads as a yes/no question and starts with one of `is`, `has`, `can`, 
 ### Collections
 
 - Arrays are plural: `accountIds`, `deliveries`.
-- Maps keyed by id are `<thing>By<Key>`: `optionsByProvider`.
+- Maps keyed by id are `<thing>By<Key>`: `optionsByConnector`.
 - Lists of allowed string values are `as const` arrays named in plural SCREAMING_SNAKE, with the type derived from them: `POST_STATUSES` and `PostStatus = (typeof POST_STATUSES)[number]`. Never write the same list twice.
 
 ### Type suffixes
@@ -61,18 +61,18 @@ Each suffix means one thing. Don't invent others such as `Info`, `Data` or `DTO`
 | `Summary` | One item in a list response: `PostSummary`. |
 | `Detail` | The response for one entity with its related data: `PostDetail`. |
 | `Input` | What a caller sends to create or change something: `PostInput`. |
-| `Context` | Values handed to a Provider method: `ProviderContext`, `StepContext`. |
+| `Context` | Values handed to a Connector method: `ConnectorContext`, `StepContext`. |
 | `Schema` | A Zod schema value: `scheduleSchema`. Its type is `z.output<typeof scheduleSchema>`. |
 | `Row` | A D1 row exactly as stored (snake_case columns, JSON as text): `PostRow`. Server only; never sent to a client. |
 
 ## 3. Shapes
 
 - Use `interface` for object shapes and `type` for unions, aliases and mapped types.
-- **Outputs** (domain entities, API responses, Provider results) always have every key. A missing value is `null`, never an optional `?`.
-- **Inputs** (request bodies, tool inputs, Provider configuration) use `?` for values a caller may leave out, never `| null`.
-- If the same three or more fields appear together in two places, give them a name and reuse it (`ProviderContext`, `ErrorTraits`).
+- **Outputs** (domain entities, API responses, Connector results) always have every key. A missing value is `null`, never an optional `?`.
+- **Inputs** (request bodies, tool inputs, Connector configuration) use `?` for values a caller may leave out, never `| null`.
+- If the same three or more fields appear together in two places, give them a name and reuse it (`ConnectorContext`, `ErrorTraits`).
 - A response that is the same shape as another reuses it. Never redefine it.
-- Constructors with more than one optional setting take an options object, never positional booleans: `new ProviderError(message, { isRetryable: true })`.
+- Constructors with more than one optional setting take an options object, never positional booleans: `new ConnectorError(message, { isRetryable: true })`.
 
 ## 4. API
 
@@ -84,11 +84,11 @@ Each suffix means one thing. Don't invent others such as `Info`, `Data` or `DTO`
 - **Errors** return `ApiError` with a snake_case `code` from `API_ERROR_CODES` and a plain-words `message`. The HTTP status matches the code (validation 400, unauthenticated 401, forbidden 403, not_found 404, conflict 409, rate_limited 429).
 - When a request can't succeed until the user acts in a browser, it returns `NeedsBrowser` with a dashboard URL. It never fails silently.
 
-## 5. Providers
+## 5. Connectors
 
-- A Provider talks only to its network. Retries, budgets, refresh timing, the never-post-twice journal, media cleanup and notifications belong to the scheduler.
+- A Connector talks only to its network. Retries, budgets, refresh timing, the never-post-twice journal, media cleanup and notifications belong to the scheduler.
 - Every network call goes through the `fetch` in the context, never the global `fetch`.
-- A Provider reports a known failure by returning an error `StepResult` or throwing `ProviderError`. Any other thrown error counts as retryable.
+- A Connector reports a known failure by returning an error `StepResult` or throwing `ConnectorError`. Any other thrown error counts as retryable.
 - An option the network requires the user to choose (TikTok privacy) has **no default** in the schema. The composer never pre-fills a field without a default, and the server rejects a post that leaves it empty.
 
 ## 6. Comments and docs

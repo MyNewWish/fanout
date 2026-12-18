@@ -115,6 +115,18 @@ describe("the Worker", () => {
     expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
   });
 
+  it("refuses a Fanout v2 database and says to delete it", async () => {
+    const worker = await loadWorker();
+    const env = createFakeEnv();
+    env.DB.sqlite.exec("CREATE TABLE provider_apps (provider_id TEXT PRIMARY KEY)");
+
+    const response = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
+
+    expect(response.status).toBe(500);
+    expect(((await response.json()) as { error: { message: string } }).error.message).toMatch(/from Fanout v2.*delete the D1 database named "fanout"/);
+    expect(readTableNames(env.DB)).not.toContain("connector_apps");
+  });
+
   it("answers 500 while the database is unreachable and migrates on the next request", async () => {
     const worker = await loadWorker();
     const env = createFakeEnv();

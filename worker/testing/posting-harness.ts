@@ -36,7 +36,7 @@ export async function createPostingHarness(): Promise<PostingHarness> {
     call,
     bluesky,
     async connectBluesky(handle) {
-      const { body } = await call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", {
+      const { body } = await call<{ accounts: AccountSummary[] }>("POST", "/api/connectors/bluesky/connect", {
         values: { identifier: handle, appPassword: BLUESKY_APP_PASSWORD },
       });
       return body.accounts[0]!;

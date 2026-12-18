@@ -4,7 +4,7 @@
 
 轻量版的 [Postiz](https://postiz.com) 和 [TryPost](https://trypost.it)，没有复杂的部署：不用服务器，不用 Docker，也不用自己运维数据库。一键部署到你自己的 Cloudflare 账号。
 
-一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram、Facebook 主页、Facebook 商务主页、TikTok 和 YouTube 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
+一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram、Facebook 主页、Facebook 商务主页和 TikTok 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
 
 - 定时发布或立即发布，支持图片和视频，每个平台可以发到多个账号。
 - Fanout 遵守每个平台的频率限制：宁可等待也不超限，并告诉你原因。
@@ -32,7 +32,6 @@
 | Facebook 商务主页 | 已测试 | 向商务资产组合（Business portfolio）拥有的主页发布文字帖 |
 | LinkedIn（个人） | 已测试 | 向个人主页发布文字帖和带图片的帖子 |
 | LinkedIn 公司主页 | 已测试 | 以公司主页身份发布 |
-| YouTube | 已测试 | 向两个频道上传视频 |
 | X | 未测试 | 开发者应用已配置，但 X 每发一条帖子都从预付额度中扣费，所以没有发布真实帖子 |
 | Bluesky | 未测试 | |
 | Threads | 未测试 | |
@@ -44,7 +43,7 @@
 | 部署按钮，部署后再设置密钥 | 已测试 |
 | 用 Google 登录 | 已测试 |
 | 上传媒体，发布后删除媒体 | 已测试 |
-| 令牌过期提醒（YouTube 的 7 天登录） | 已测试 |
+| 令牌过期提醒 | 已测试 |
 | MCP 服务器，用 Claude 作为 AI 助手 | 已测试 |
 | 通知邮件 | 未测试 |
 
@@ -52,9 +51,9 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库、R2 存储桶和 KV 命名空间，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
+这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库、KV 命名空间，以及（启用了 R2 时）R2 存储桶，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
 
-**点击之前：先启用 R2。** 打开 **dash.cloudflare.com › R2 Object Storage** 启用一次。在免费额度内是 $0，但 Cloudflare 要求绑定付款方式；在启用 R2 之前，部署会报错 `R2 bucket 'fanout-media' not found`。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
+**要上传图片和视频，请启用 R2。** 打开 **dash.cloudflare.com › R2 Object Storage** 启用一次。在免费额度内是 $0，但 Cloudflare 要求绑定付款方式。没有 R2 时，Fanout 照样部署并能发布文字帖子，只是上传功能关闭（管理后台会提示）；之后启用 R2 并重新构建即可开启。Instagram 和 TikTok 每篇帖子都需要文件，所以需要 R2。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
 
 ### 或者用终端
 
@@ -73,7 +72,7 @@ npm run setup
 
 1. **密钥。** 打开你的 Fanout 网址。配置完成之前，它会显示一个设置页面，列出缺少的内容。在 Cloudflare 控制台的 **Workers & Pages › fanout › Settings › Variables and Secrets** 下添加以下变量。`ENCRYPTION_KEY` 和登录应用的密钥（`AUTH_GITHUB_SECRET` 或 `AUTH_GOOGLE_SECRET`）选择 **Type: Secret**，让它们保持隐藏；其他的可以选 **Text**。重新部署时两种都会保留：
    - **`ALLOWED_EMAILS`**：允许登录的邮箱，用英文逗号分隔（不要用分号或换行）。
-   - **`ENCRYPTION_KEY`**：至少 32 个字符的随机密钥。它保护所有已保存的登录和平台应用（Provider App）密钥，并为媒体链接签名。设置页面会在浏览器里生成一个，并提供**复制**按钮。克隆仓库后，`npm run generate-key` 也能生成（任何操作系统），或者用 `openssl rand -base64 32`。请妥善保管：以后更换它，意味着要重新连接每个账号、重新保存每个平台应用。如果误改了，把旧密钥放回去就能恢复一切。
+   - **`ENCRYPTION_KEY`**：至少 32 个字符的随机密钥。它保护所有已保存的登录和平台应用（Connector App）密钥，并为媒体链接签名。设置页面会在浏览器里生成一个，并提供**复制**按钮。克隆仓库后，`npm run generate-key` 也能生成（任何操作系统），或者用 `openssl rand -base64 32`。请妥善保管：以后更换它，意味着要重新连接每个账号、重新保存每个平台应用。如果误改了，把旧密钥放回去就能恢复一切。
    - **登录应用**：设置页面会显示准确的回调地址，以及创建 GitHub 或 Google 登录应用的步骤。把它的 ID 和密钥保存为 `AUTH_GITHUB_ID` 和 `AUTH_GITHUB_SECRET`（或 `AUTH_GOOGLE_ID` 和 `AUTH_GOOGLE_SECRET`）。
 
    在 `ALLOWED_EMAILS`、`ENCRYPTION_KEY` 和登录应用都设置好之前，任何人都无法登录：新实例默认是锁定的，而不是开放的。
@@ -87,10 +86,12 @@ npm run setup
 
 ### 部署失败时
 
-- **`R2 bucket 'fanout-media' not found`**：R2 还没启用。在 **R2 Object Storage** 下启用；如果重试仍然失败，就在那里创建一个名为 `fanout-media` 的存储桶，然后重新部署。
-- **`The KV Namespace "fanout-oauth-kv" already exists`**：首次部署在创建命名空间之后、上传 Worker 之前失败了，所以重试时无法判断这个命名空间是自己的。在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），或者运行 `npx wrangler kv namespace delete --namespace-id <它的 id>`，然后重试。不要把它的 ID 写进 `wrangler.jsonc`。成功部署一次之后，就不会再出现这个问题。
+- **`R2 bucket 'fanout-media' not found`**：构建运行的是 `npx wrangler deploy` 而不是 `npm run deploy`（后者在 R2 未启用时会不带存储桶部署）。把 Worker 的部署命令改为 `npm run deploy`（**Settings › Builds**），或者启用 R2，然后重试。
+- **`The KV Namespace "fanout-oauth-kv" already exists`**：第一次部署在创建命名空间之后、上传 Worker 之前失败了。`npm run deploy`（构建的部署命令）会自动复用这个命名空间并重新部署。如果构建用的是 `npx wrangler deploy`，就把部署命令改为 `npm run deploy`（**Settings › Builds**），或者在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），然后重试。不要把它的 ID 写进 `wrangler.jsonc`。
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。
+
+**从 v2.x 升级：** 这个版本把 Provider 改名为 Connector（连接器），并移除了 YouTube。它无法升级 v2 的数据库。请在 Cloudflare 中删除 D1 数据库 `fanout`，再移除 Worker 的 `DB` 绑定（**Workers & Pages › fanout › Settings › Bindings**）：否则 wrangler 会去查找已删除的数据库，并报错 "could not be found [code: 7404]"。然后重新构建：推送一个提交，或在 Worker 的 Builds 标签页点 **Retry build**（或在本地运行 `npm run deploy`）。只有构建会运行 `wrangler deploy` 并创建新数据库；在 Deployments 标签页重新部署旧版本会保留它原来的绑定。最后重新连接你的账号（见[这项决定](docs/adr/0001-connector-name-and-fresh-deployment.md)）。
 
 ## 配置
 
@@ -112,13 +113,14 @@ Fanout 通过 Worker 变量和密钥（都在首次部署后，于 Cloudflare �
 | `EMAIL_FROM` | 否，用于通知邮件 | 已接入 Cloudflare Email Service 的域名上的发件地址 | 不是邮箱地址，或没有 `EMAIL` 绑定：警告 | 横幅，日志 |
 | `NOTIFY_EMAILS` | 否 | 用英文逗号分隔的邮箱；不设置时，通知邮件发给 `ALLOWED_EMAILS` | 用 `;` 或换行分隔，或某项不是邮箱：警告 | 横幅，日志 |
 | `MEDIA_STORAGE_LIMIT_GB` | 否（默认 1） | Fanout 接受的媒体存储总量，单位 GB，例如 `5`。会超出的上传在存储任何内容之前就被拒绝；**设置 › 媒体存储**显示用量。试用过 Fanout 之后再调高 | 不是正数：警告，并使用默认值。超过 R2 免费的 10 GB：警告，因为 R2 对超出免费额度的存储收费 | 横幅，日志 |
-| `DB`、`MEDIA`、`OAUTH_KV`、`DELIVERY`、`ACCOUNT`、`ASSETS` 绑定 | 是 | 与仓库中的 `wrangler.jsonc` 一致 | 缺失：阻断 | 设置页面，日志 |
+| `MEDIA` 绑定 | 否，用于上传 | 账号启用了 R2 时由 `npm run deploy` 添加 | 缺失：警告，且上传关闭 | 横幅，设置页面，日志 |
+| `DB`、`OAUTH_KV`、`DELIVERY`、`ACCOUNT`、`ASSETS` 绑定 | 是 | 与仓库中的 `wrangler.jsonc` 一致 | 缺失：阻断 | 设置页面，日志 |
 
 登录应用被拒绝时，日志中还会有 GitHub 或 Google 自己的错误码，例如 `incorrect_client_credentials` 或 `redirect_uri_mismatch`。
 
 ## 平台
 
-每个平台都需要你自己的开发者应用，只需创建一次。管理后台的**平台**页面会一步步引导你，并已填好你的网址。同样的步骤也在 [docs/providers](docs/providers/README.md) 中（英文）。
+每个平台都需要你自己的开发者应用，只需创建一次。管理后台的**平台**页面会一步步引导你，并已填好你的网址。同样的步骤也在 [docs/connectors](docs/connectors/README.md) 中（英文）。
 
 ## 开发
 
@@ -132,12 +134,12 @@ npm run check                    # 类型检查、测试、构建和试运行打
 
 | 目录 | 内容 |
 |---|---|
-| `worker/` | Cloudflare Worker：API、调度器、各平台实现（Provider）、MCP 服务器 |
+| `worker/` | Cloudflare Worker：API、调度器、各平台实现（Connector）、MCP 服务器 |
 | `web/` | 管理后台（React、Tailwind、Vite） |
 | `shared/` | 前后端共用的类型和常量 |
 | `migrations/` | 数据库迁移，部署后的第一个请求时由 Worker 执行 |
 | `scripts/` | 引导式部署和 `npm run generate-key` |
-| `docs/providers/` | 平台配置指南，由 `npm run docs` 根据各平台的指南数据生成 |
+| `docs/connectors/` | 平台配置指南，由 `npm run docs` 根据各平台的指南数据生成 |
 
 修改代码前请阅读 [CODING_STANDARDS.md](CODING_STANDARDS.md) 和 [GLOSSARY.md](GLOSSARY.md)（英文）。每个源文件都以规范第 8 节中的许可证头开头。
 

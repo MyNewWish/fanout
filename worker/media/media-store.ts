@@ -5,7 +5,7 @@
 import { MAX_THUMBNAIL_BYTES, MAX_UPLOAD_BYTES, MEDIA_TYPES, type Media, type MediaId, type MediaKind, type MediaType, type PostId } from "../../shared/domain";
 import type { Env } from "../env";
 import { createId } from "../ids";
-import type { MediaHandle } from "../provider";
+import type { MediaHandle } from "../connector";
 import { createMediaLink } from "./media-links";
 import { checkStorageRoom } from "./storage-limit";
 
@@ -61,11 +61,17 @@ export function checkUpload(input: Pick<UploadInput, "type" | "sizeBytes">): Med
   return input.type as MediaType;
 }
 
+/** The Media bucket. Throws MediaRejectedError when it isn't bound: R2 wasn't enabled when Fanout was deployed. */
+export function readBucket(env: Env): R2Bucket {
+  if (!env.MEDIA) throw new MediaRejectedError("Uploads are off because R2 isn't enabled on this Cloudflare account. Enable R2 in the Cloudflare dashboard, then run a new build of Fanout.");
+  return env.MEDIA;
+}
+
 /** Streams a body into R2 without holding it in memory. */
 async function putStream(env: Env, key: string, body: ReadableStream, sizeBytes: number, type: string): Promise<void> {
   const fixed = new FixedLengthStream(sizeBytes);
   const piped = body.pipeTo(fixed.writable);
-  await env.MEDIA.put(key, fixed.readable, { httpMetadata: { contentType: type } });
+  await readBucket(env).put(key, fixed.readable, { httpMetadata: { contentType: type } });
   await piped;
 }
 
@@ -107,14 +113,14 @@ export async function storeThumbnail(env: Env, mediaId: MediaId, type: string, b
   if (!row) return null;
   if (row.deleted_at !== null) throw new MediaRejectedError("This file was already deleted, so its thumbnail can't be made.", "media_deleted");
   const key = `thumbnails/${mediaId}.webp`;
-  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
+  await readBucket(env).put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
   await env.DB.prepare("UPDATE media SET thumbnail_key = ? WHERE id = ?").bind(key, mediaId).run();
   return { ...row, thumbnail_key: key };
 }
 
 /** Copies a stored file and its thumbnail as a new upload, for a duplicated Post. */
 export async function copyMedia(env: Env, row: MediaRow): Promise<MediaRow> {
-  const object = await env.MEDIA.get(row.r2_key);
+  const object = await readBucket(env).get(row.r2_key);
   if (!object) throw new MediaRejectedError(`${row.filename} is missing from storage.`);
   const copy = await storeUpload(env, object.body, {
     type: row.type,
@@ -124,7 +130,7 @@ export async function copyMedia(env: Env, row: MediaRow): Promise<MediaRow> {
     width: row.width,
     height: row.height,
   });
-  const thumbnail = row.thumbnail_key ? await env.MEDIA.get(row.thumbnail_key) : null;
+  const thumbnail = row.thumbnail_key ? await readBucket(env).get(row.thumbnail_key) : null;
   return thumbnail ? ((await storeThumbnail(env, copy.id as MediaId, "image/webp", await thumbnail.arrayBuffer())) ?? copy) : copy;
 }
 
@@ -161,7 +167,7 @@ export async function toMedia(env: Env, row: MediaRow, origin: string): Promise<
   };
 }
 
-/** What a Provider's checks see of a file. */
+/** What a Connector's checks see of a file. */
 export function toMediaFacts(row: MediaRow) {
   return {
     id: row.id as MediaId,
@@ -182,7 +188,7 @@ export async function createMediaHandles(env: Env, rows: MediaRow[], origin: str
       ...toMediaFacts(row),
       url: await createMediaLink(env.ENCRYPTION_KEY, origin, row.id as MediaId, "media"),
       async open(range?: { offset: number; length: number }) {
-        const object = await env.MEDIA.get(row.r2_key, range ? { range } : undefined);
+        const object = await readBucket(env).get(row.r2_key, range ? { range } : undefined);
         if (!object) throw new Error(`${row.filename} is missing from storage.`);
         return object.body;
       },
@@ -192,6 +198,7 @@ export async function createMediaHandles(env: Env, rows: MediaRow[], origin: str
 
 /** Serves a file or thumbnail, with Range support. The caller has checked the link. */
 export async function serveMediaObject(env: Env, request: Request, key: string, type: string): Promise<Response> {
+  if (!env.MEDIA) return new Response("Not found", { status: 404 });
   const isRanged = request.headers.has("range");
   const object = await env.MEDIA.get(key, isRanged ? { range: request.headers } : undefined);
   if (!object) return new Response("Not found", { status: 404 });

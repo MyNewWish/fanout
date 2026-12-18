@@ -12,7 +12,7 @@ import type { DeliveryObject } from "./scheduler/delivery-object";
 export interface Env {
   DB: D1Database;
   /** Uploaded media and thumbnails. */
-  MEDIA: R2Bucket;
+  MEDIA?: R2Bucket;
   /** workers-oauth-provider storage for MCP clients, grants and tokens. Nothing else writes here (Free: 1,000 writes/day). */
   OAUTH_KV: KVNamespace;
   /** One object per Delivery; its alarm is the schedule. */
@@ -27,7 +27,7 @@ export interface Env {
 
   /** Comma-separated sign-in allowlist, compared case-insensitively. */
   ALLOWED_EMAILS: string;
-  /** Encrypts tokens and Provider App secrets; signs media and upload URLs. Never replaced by setup. */
+  /** Encrypts tokens and Connector App secrets; signs media and upload URLs. Never replaced by setup. */
   ENCRYPTION_KEY: string;
   /** Sign-in apps. At least one pair must be set before anyone can sign in. */
   AUTH_GITHUB_ID?: string;

@@ -7,11 +7,35 @@ import type { ConfigurationProblem } from "../../shared/api";
 import { SOURCE_REPO_URL } from "./footer";
 import { Code, Notice } from "./ui";
 
-/** Lists warnings until dismissed; dismissing lasts for this visit only, so an unfixed problem comes back. */
+/** Where this browser remembers which set of warnings was dismissed. */
+const DISMISSED_KEY = "fanout.dismissedConfigurationWarnings";
+
+/** Reads localStorage, which throws when the browser blocks storage. */
+function readDismissed(): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lists warnings until dismissed. This browser remembers the dismissal for exactly these warnings,
+ * so the banner comes back only when a warning is added or changes.
+ */
 export function ConfigurationBanner({ problems }: { problems: ConfigurationProblem[] }) {
-  const [isDismissed, setIsDismissed] = useState(false);
   const warnings = problems.filter((problem) => problem.severity === "warning");
-  if (isDismissed || warnings.length === 0) return null;
+  const signature = warnings.map((problem) => `${problem.code}:${problem.variable}`).sort().join("|");
+  const [dismissed, setDismissed] = useState(readDismissed);
+  if (dismissed === signature || warnings.length === 0) return null;
+  const dismiss = () => {
+    setDismissed(signature);
+    try {
+      localStorage.setItem(DISMISSED_KEY, signature);
+    } catch {
+      // Storage blocked: dismissed for this visit only.
+    }
+  };
   return (
     <div className="mx-auto w-full max-w-[1160px] px-6 pt-6">
       <Notice tone="warn" role="status">
@@ -27,7 +51,7 @@ export function ConfigurationBanner({ problems }: { problems: ConfigurationProbl
             </ul>
             <a href={`${SOURCE_REPO_URL}#configuration`}>Every variable, explained</a>
           </div>
-          <button type="button" className="min-h-11 shrink-0 cursor-pointer font-semibold" onClick={() => setIsDismissed(true)}>
+          <button type="button" className="min-h-11 shrink-0 cursor-pointer font-semibold" onClick={dismiss}>
             Dismiss
           </button>
         </div>

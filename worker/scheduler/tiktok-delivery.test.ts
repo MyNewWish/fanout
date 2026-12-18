@@ -3,9 +3,9 @@
 
 // TikTok through the Worker (seam 1): the composer's creator info, the required privacy choice, posting.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { AccountSummary, ApiError, PostDetail, ProviderSummary } from "../../shared/api";
+import type { AccountSummary, ApiError, PostDetail, ConnectorSummary } from "../../shared/api";
 import type { Media } from "../../shared/domain";
-import type { ComposerHints } from "../../shared/provider-data";
+import type { ComposerHints } from "../../shared/connector-data";
 import { createFakeTikTok } from "../testing/fake-tiktok";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 
@@ -18,8 +18,8 @@ beforeEach(async () => {
   world = await createPostingHarness();
   fakeTikTok.reset();
   for (const [route, handler] of Object.entries(fakeTikTok.routes)) world.network.on(route, handler);
-  await world.call("PUT", "/api/providers/tiktok/app", { values: { clientKey: "awabcdefgh12", clientSecret: "tt-secret" } });
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/tiktok/connect", {});
+  await world.call("PUT", "/api/connectors/tiktok/app", { values: { clientKey: "awabcdefgh12", clientSecret: "tt-secret" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/tiktok/connect", {});
   await world.call("GET", `/oauth/tiktok/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
   creator = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body[0]!;
   const sizeBytes = 4096;
@@ -28,9 +28,9 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("tells the composer who is posting, what they may choose and the consent to show", async () => {
-  const providers = (await world.call<ProviderSummary[]>("GET", "/api/providers")).body;
+  const connectors = (await world.call<ConnectorSummary[]>("GET", "/api/connectors")).body;
   const { body: hints } = await world.call<ComposerHints>("GET", `/api/accounts/${creator.id}/composer-hints`);
-  const tiktok = providers.find((p) => p.id === "tiktok");
+  const tiktok = connectors.find((p) => p.id === "tiktok");
 
   expect(tiktok?.hasComposerHints).toBe(true);
   expect(tiktok?.optionsSchema.required).toEqual(["privacyLevel"]);
@@ -46,7 +46,7 @@ it("won't post until a privacy choice is made, but keeps a draft without one", a
   const draft = await world.call<PostDetail>("POST", "/api/posts", { ...post, schedule: { kind: "draft" } });
 
   expect(refused.status).toBe(400);
-  expect(refused.body.error).toMatchObject({ field: "optionsByProvider.tiktok.privacyLevel", message: "TikTok: Choose who can view the TikTok video." });
+  expect(refused.body.error).toMatchObject({ field: "optionsByConnector.tiktok.privacyLevel", message: "TikTok: Choose who can view the TikTok video." });
   expect(draft.status).toBe(200);
 });
 
@@ -55,7 +55,7 @@ it("posts the video once with the chosen privacy and interactions off by default
     text: "Shaping rye",
     mediaIds: [video.id],
     accountIds: [creator.id],
-    optionsByProvider: { tiktok: { privacyLevel: "SELF_ONLY" } },
+    optionsByConnector: { tiktok: { privacyLevel: "SELF_ONLY" } },
     schedule: { kind: "now" },
   });
 

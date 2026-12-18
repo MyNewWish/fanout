@@ -21,7 +21,7 @@ const MAX_UPLOADS_PER_RUN = 200;
 async function deletePostFiles(env: Env, postId: PostId, now: number): Promise<void> {
   const db = env.DB;
   const { results } = await db.prepare("SELECT * FROM media WHERE post_id = ? AND deleted_at IS NULL").bind(postId).all<MediaRow>();
-  if (results.length > 0) await env.MEDIA.delete(results.map((m) => m.r2_key));
+  if (results.length > 0) await env.MEDIA?.delete(results.map((m) => m.r2_key));
   await db.batch([
     db.prepare("UPDATE media SET deleted_at = ? WHERE post_id = ? AND deleted_at IS NULL").bind(now, postId),
     db.prepare("UPDATE posts SET media_deleted_at = ? WHERE id = ? AND media_deleted_at IS NULL").bind(now, postId),
@@ -50,7 +50,7 @@ export async function deleteAllPostMedia(env: Env, postId: PostId): Promise<void
 
 async function deleteObjectsAndRows(env: Env, rows: MediaRow[]): Promise<void> {
   if (rows.length === 0) return;
-  await env.MEDIA.delete(rows.flatMap((m) => [m.r2_key, ...(m.thumbnail_key ? [m.thumbnail_key] : [])]));
+  await env.MEDIA?.delete(rows.flatMap((m) => [m.r2_key, ...(m.thumbnail_key ? [m.thumbnail_key] : [])]));
   await env.DB.prepare(`DELETE FROM media WHERE id IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(rows.map((m) => m.id)))
     .run();

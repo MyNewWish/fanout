@@ -14,7 +14,7 @@ import { isEmailAllowed } from "../auth/allowlist";
 import { ensureMigrated } from "../db/migrate";
 import type { Env } from "../env";
 import { createErrorResponse } from "../http/errors";
-import { PROVIDERS } from "../providers/registry";
+import { CONNECTORS } from "../connectors/registry";
 import type { McpGrantMetadata, McpProps } from "./oauth-server";
 import { TOOL_ACTIVITY, type ToolActivityInput } from "./tool-activity";
 import { TOOL_HANDLERS, ToolError, type ToolContext } from "./tool-handlers";
@@ -64,7 +64,7 @@ async function runTool(ctx: ToolContext, name: McpToolName, isReadOnly: boolean,
 /** Builds the server for one request, with every tool bound to this caller. */
 function buildServer(ctx: ToolContext): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
-  const tools = buildMcpTools(PROVIDERS);
+  const tools = buildMcpTools(CONNECTORS);
   for (const name of MCP_TOOL_NAMES) {
     const tool = tools[name];
     server.registerTool(name, { title: tool.title, description: tool.description, inputSchema: tool.input, annotations: { title: tool.title, ...tool.annotations } }, (async (input: unknown) => {

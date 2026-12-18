@@ -58,8 +58,8 @@ async function uploadImage(): Promise<Media> {
 async function startConnectingX(): Promise<string> {
   const fakeX = createFakeX();
   for (const [route, handler] of Object.entries(fakeX.routes)) world.network.on(route, handler);
-  await world.call("PUT", "/api/providers/x/app", { values: X_APP });
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/x/connect", {});
+  await world.call("PUT", "/api/connectors/x/app", { values: X_APP });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/x/connect", {});
   return `/oauth/x/callback?code=auth-code&state=${new URL(body.redirectUrl).searchParams.get("state")}`;
 }
 
@@ -136,23 +136,23 @@ const RECORDED_ROUTES: RecordedRoute[] = [
     await world.call("DELETE", `/api/accounts/${ana.id}`);
     return { action: "account_remove", target: { kind: "account", id: ana.id, label: ana.label } };
   }),
-  recorded("POST /api/providers/:providerId/connect", nothing, async () => {
-    const { body } = await world.call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } });
+  recorded("POST /api/connectors/:connectorId/connect", nothing, async () => {
+    const { body } = await world.call<{ accounts: AccountSummary[] }>("POST", "/api/connectors/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } });
     const ben = body.accounts[0]!;
-    return { action: "account_connect", target: { kind: "account", id: ben.id, label: ben.label }, detail: { providerId: "bluesky" } };
+    return { action: "account_connect", target: { kind: "account", id: ben.id, label: ben.label }, detail: { connectorId: "bluesky" } };
   }),
-  recorded("GET /oauth/:providerId/callback", startConnectingX, async (callbackPath) => {
+  recorded("GET /oauth/:connectorId/callback", startConnectingX, async (callbackPath) => {
     await world.call("GET", callbackPath);
-    const x = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body.find((a) => a.providerId === "x")!;
-    return { action: "account_connect", target: { kind: "account", id: x.id, label: x.label }, detail: { providerId: "x" } };
+    const x = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body.find((a) => a.connectorId === "x")!;
+    return { action: "account_connect", target: { kind: "account", id: x.id, label: x.label }, detail: { connectorId: "x" } };
   }),
-  recorded("PUT /api/providers/:providerId/app", nothing, async () => {
-    await world.call("PUT", "/api/providers/x/app", { values: X_APP });
-    return { action: "provider_app_save", target: { kind: "provider_app", id: "x", label: "X" }, detail: null };
+  recorded("PUT /api/connectors/:connectorId/app", nothing, async () => {
+    await world.call("PUT", "/api/connectors/x/app", { values: X_APP });
+    return { action: "connector_app_save", target: { kind: "connector_app", id: "x", label: "X" }, detail: null };
   }),
-  recorded("DELETE /api/providers/:providerId/app", nothing, async () => {
-    await world.call("DELETE", "/api/providers/x/app");
-    return { action: "provider_app_remove", target: { kind: "provider_app", id: "x", label: "X" }, detail: null };
+  recorded("DELETE /api/connectors/:connectorId/app", nothing, async () => {
+    await world.call("DELETE", "/api/connectors/x/app");
+    return { action: "connector_app_remove", target: { kind: "connector_app", id: "x", label: "X" }, detail: null };
   }),
   recorded("PATCH /api/settings", nothing, async () => {
     await world.call("PATCH", "/api/settings", { timezone: "Europe/Lisbon" });
@@ -192,15 +192,15 @@ describe("dashboard actions", () => {
   });
 
   it("records nothing when connecting through a network's sign-in starts, only when it completes", async () => {
-    await world.call("PUT", "/api/providers/x/app", { values: X_APP });
+    await world.call("PUT", "/api/connectors/x/app", { values: X_APP });
 
-    const entries = await recordedBy(() => world.call("POST", "/api/providers/x/connect", {}));
+    const entries = await recordedBy(() => world.call("POST", "/api/connectors/x/connect", {}));
 
     expect(entries).toEqual([]);
   });
 
-  it("never puts a Provider App's values in its entry", async () => {
-    const entries = await recordedBy(() => world.call("PUT", "/api/providers/x/app", { values: X_APP }));
+  it("never puts a Connector App's values in its entry", async () => {
+    const entries = await recordedBy(() => world.call("PUT", "/api/connectors/x/app", { values: X_APP }));
 
     expect(entries).toHaveLength(1);
     expect(JSON.stringify(entries)).not.toContain(X_APP.clientId);
@@ -234,7 +234,7 @@ describe("dashboard actions", () => {
   });
 
   it("records a Post published now with every Account it went to", async () => {
-    const ben = (await world.call<{ accounts: AccountSummary[] }>("POST", "/api/providers/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } })).body.accounts[0]!;
+    const ben = (await world.call<{ accounts: AccountSummary[] }>("POST", "/api/connectors/bluesky/connect", { values: { identifier: "ben.bsky.social", appPassword: BLUESKY_APP_PASSWORD } })).body.accounts[0]!;
 
     const entries = await recordedBy(() => world.call("POST", "/api/posts", { text: "Rye is back", accountIds: [ana.id, ben.id], schedule: { kind: "now" } }));
 

@@ -28,8 +28,8 @@ beforeEach(async () => {
     if (answer === "drop") throw new TypeError("Network connection lost.");
     return created;
   });
-  await world.call("PUT", "/api/providers/linkedin/app", { values: { clientId: "86abcdefgh", clientSecret: "li-secret" } });
-  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/providers/linkedin/connect", {});
+  await world.call("PUT", "/api/connectors/linkedin/app", { values: { clientId: "86abcdefgh", clientSecret: "li-secret" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/linkedin/connect", {});
   await world.call("GET", `/oauth/linkedin/callback?code=c&state=${new URL(body.redirectUrl).searchParams.get("state")}`);
   member = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body[0]!;
 });

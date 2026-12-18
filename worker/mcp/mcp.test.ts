@@ -309,7 +309,7 @@ describe("Activity", () => {
   it("records nothing for read-only tools", async () => {
     const client = await connectMcp((await authorizeClient()).accessToken);
 
-    await callTool(client, "list_providers");
+    await callTool(client, "list_connectors");
     await callTool(client, "list_accounts");
     await callTool(client, "get_limits");
     await callTool(client, "list_posts");

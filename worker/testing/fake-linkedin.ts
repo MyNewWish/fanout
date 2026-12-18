@@ -5,7 +5,7 @@
  * A fake LinkedIn: the login, image and video uploads (4 MB pre-signed parts), posts, and the
  * Company Pages a member administers (organization ACLs, organization lookup and logos).
  */
-import type { Routes } from "./provider-contract";
+import type { Routes } from "./connector-contract";
 
 export const LINKEDIN_API = "https://api.linkedin.com";
 export const LINKEDIN_CREATE_POST = `POST ${LINKEDIN_API}/rest/posts`;

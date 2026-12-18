@@ -6,7 +6,7 @@
  * signed in it is the shell with the navigation and the pages.
  */
 import { Navigate, Outlet, Route, Routes } from "react-router";
-import { useApi } from "./api";
+import { ApiRequestError, useApi } from "./api";
 import { ConfigurationBanner } from "./components/configuration-banner";
 import { Footer } from "./components/footer";
 import { Nav } from "./components/nav";
@@ -17,8 +17,8 @@ import { ComposerPage, EditPostPage } from "./pages/composer-page";
 import { ConnectClientPage } from "./pages/connect-client-page";
 import { PostDetailPage } from "./pages/post-detail-page";
 import { PostsPage } from "./pages/posts-page";
-import { ProviderSetupPage } from "./pages/provider-setup-page";
-import { ProvidersPage } from "./pages/providers-page";
+import { ConnectorSetupPage } from "./pages/connector-setup-page";
+import { ConnectorsPage } from "./pages/connectors-page";
 import { NotificationsPage } from "./pages/notifications-page";
 import { SettingsPage } from "./pages/settings-page";
 import { SetupPage } from "./pages/setup-page";
@@ -29,7 +29,7 @@ import { BootstrapContext } from "./session";
 export function App() {
   const setup = useApi("GET /api/setup");
   const session = useApi("GET /api/session");
-  if (setup.error || session.error) return <LoadError />;
+  if (setup.error || session.error) return <LoadError error={setup.error ?? session.error} />;
   if (!setup.data || !session.data) return null;
   if (!setup.data.isSignInConfigured) return <SetupPage setup={setup.data} />;
   if (!session.data.isSignedIn) return <SignInPage setup={setup.data} />;
@@ -41,8 +41,8 @@ export function App() {
         <Route path="/posts/:postId" element={<PostDetailPage />} />
         <Route path="/compose" element={<ComposerPage />} />
         <Route path="/posts/:postId/edit" element={<EditPostPage />} />
-        <Route path="/providers" element={<ProvidersPage />} />
-        <Route path="/providers/:providerId" element={<ProviderSetupPage />} />
+        <Route path="/connectors" element={<ConnectorsPage />} />
+        <Route path="/connectors/:connectorId" element={<ConnectorSetupPage />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
@@ -58,7 +58,7 @@ export function App() {
 /** Loads the bootstrap and wraps every signed-in page in the navigation and footer. */
 function SignedInShell() {
   const bootstrap = useApi("GET /api/bootstrap");
-  if (bootstrap.error) return <LoadError />;
+  if (bootstrap.error) return <LoadError error={bootstrap.error} />;
   if (!bootstrap.data) return null;
   return (
     <BootstrapContext.Provider value={{ bootstrap: bootstrap.data, reloadBootstrap: bootstrap.reload }}>
@@ -83,11 +83,11 @@ function ComingSoon() {
   );
 }
 
-function LoadError() {
+function LoadError({ error }: { error: unknown }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-16">
       <Notice tone="bad" role="alert">
-        Fanout couldn't be reached. Check your connection and reload the page.
+        {error instanceof ApiRequestError ? error.message : "Fanout couldn't be reached. Check your connection and reload the page."}
       </Notice>
     </div>
   );

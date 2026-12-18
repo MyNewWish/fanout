@@ -156,7 +156,20 @@ function describeGb(bytes: number): string {
 /** Stored Media against the limit, and how to raise it. */
 function MediaStorageCard() {
   const { bootstrap } = useBootstrap();
-  const { usedBytes, limitBytes } = bootstrap.settings.mediaStorage;
+  const { isEnabled, usedBytes, limitBytes } = bootstrap.settings.mediaStorage;
+  if (!isEnabled) {
+    return (
+      <Card>
+        <div className="flex items-center gap-2.5">
+          <h2 id="media-storage" className="font-display text-lg font-bold">
+            Media storage
+          </h2>
+          <Pill tone="warn">Off</Pill>
+        </div>
+        <p className="m-0 text-sm leading-relaxed">Uploads are off: R2 wasn't enabled on this Cloudflare account when Fanout was deployed. Enable R2 in the Cloudflare dashboard, then run a new build of Fanout. R2 is free up to {R2_FREE_STORAGE_GB} GB per account but asks for a payment method.</p>
+      </Card>
+    );
+  }
   const share = limitBytes > 0 ? usedBytes / limitBytes : 1;
   const tone = share >= 1 ? "bad" : share >= 0.8 ? "warn" : "ok";
   return (

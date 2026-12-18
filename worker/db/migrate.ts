@@ -8,6 +8,15 @@ import { MIGRATIONS } from "./migration-list";
 const CREATE_LEDGER_SQL =
   "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)";
 
+/** Thrown when the database is a Fanout v2 one, which this release can't upgrade (docs/adr/0001). */
+export class OldDatabaseError extends Error {
+  constructor() {
+    super(
+      'This database is from Fanout v2, which this version can\'t upgrade. In Cloudflare, delete the D1 database named "fanout" (Storage & Databases › D1), remove the Worker\'s DB binding (Workers & Pages › fanout › Settings › Bindings), then run a new build (push a commit, or Retry build) or npm run deploy, then connect your Accounts again.',
+    );
+  }
+}
+
 /** The file name wrangler records, e.g. `0001_initial.sql`. */
 function toFileName(migration: Migration): string {
   return `${String(migration.version).padStart(4, "0")}_${migration.name}.sql`;
@@ -42,6 +51,8 @@ export function createMigrationRunner(db: D1Database, migrations: readonly Migra
   }
 
   async function apply(): Promise<{ applied: Migration[]; current: number }> {
+    // v2 named it provider_apps; migrations 0003-0007 were edited in place, so they would never rename it.
+    if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provider_apps'").first()) throw new OldDatabaseError();
     const applied: Migration[] = [];
     for (const migration of await pending()) {
       const record = db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").bind(toFileName(migration));

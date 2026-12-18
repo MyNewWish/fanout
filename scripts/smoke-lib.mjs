@@ -143,7 +143,7 @@ export async function runSmoke(options) {
 
   // ---------- one real post ----------
   const before = /** @type {{ id: string }[]} */ (await (await call("/api/accounts")).json()).map((a) => a.id);
-  const connected = await send("/api/providers/bluesky/connect", "POST", { values: { identifier: options.bluesky.identifier, appPassword: options.bluesky.appPassword } });
+  const connected = await send("/api/connectors/bluesky/connect", "POST", { values: { identifier: options.bluesky.identifier, appPassword: options.bluesky.appPassword } });
   if (connected.status !== 200) throw new SmokeFailure(`Connecting Bluesky failed (${connected.status}): ${await connected.text()}`);
   const account = /** @type {{ accounts: { id: string }[] }} */ (await connected.json()).accounts[0];
   check(account, "Connecting Bluesky returned no account.");

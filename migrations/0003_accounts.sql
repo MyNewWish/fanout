@@ -1,17 +1,17 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
--- The user's developer app for each Provider; values encrypted (they include secrets).
-CREATE TABLE provider_apps (
-  provider_id TEXT PRIMARY KEY,
+-- The user's developer app for each Connector; values encrypted (they include secrets).
+CREATE TABLE connector_apps (
+  connector_id TEXT PRIMARY KEY,
   values_encrypted TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
 
--- Connected social accounts. tokens_encrypted holds the login; meta holds non-secret Provider data.
+-- Connected social accounts. tokens_encrypted holds the login; meta holds non-secret Connector data.
 CREATE TABLE accounts (
   id TEXT PRIMARY KEY,
-  provider_id TEXT NOT NULL,
+  connector_id TEXT NOT NULL,
   platform_user_id TEXT NOT NULL,
   label TEXT NOT NULL,
   username TEXT,
@@ -23,5 +23,5 @@ CREATE TABLE accounts (
   token_expires_at INTEGER,
   meta TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  UNIQUE (provider_id, platform_user_id)
+  UNIQUE (connector_id, platform_user_id)
 );
