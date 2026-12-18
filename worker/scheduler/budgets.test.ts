@@ -134,14 +134,4 @@ describe("a daily limit that resets at a fixed time", () => {
 
     expect(tomorrow.deliveries[0]).toMatchObject({ status: "postponed", runAt: Date.UTC(2026, 11, 18) });
   });
-
-  it("knows Pacific midnight moves with daylight saving", async () => {
-    limitBluesky([{ scope: "account", action: "post", limit: 1, windowMs: 24 * HOUR_MS, window: { kind: "fixed", resetsAt: "pacific_midnight" }, source: SOURCE }]);
-    await publishNow("today");
-
-    const next = await publishNow("next");
-
-    // 17 December is winter time in California: UTC−8.
-    expect(next.deliveries[0]?.runAt).toBe(Date.UTC(2026, 11, 18, 8));
-  });
 });

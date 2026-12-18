@@ -8,12 +8,9 @@
  */
 import type { AccountId, BudgetAction, BudgetCost, BudgetStatus, ProviderId } from "../../shared/domain";
 import type { RateLimit } from "../../shared/provider-data";
-import { findStartOfDay } from "../../shared/wall-time";
 import type { AnyProvider, ProviderContext } from "../provider";
 
 const DAY_MS = 86_400_000;
-/** Where "pacific_midnight" limits reset (YouTube's quota). */
-const PACIFIC_TIME_ZONE = "America/Los_Angeles";
 /** Times the earliest fit is looked for again after moving later, since another limit may then bind. */
 const MAX_FIT_ROUNDS = 6;
 
@@ -34,14 +31,12 @@ interface AllowanceRow {
 /** The most recent reset of a fixed window at or before `at`. */
 function findLastReset(limit: RateLimit, at: number): number {
   if (limit.window.kind !== "fixed") return at - limit.windowMs;
-  return limit.window.resetsAt === "utc_midnight" ? Math.floor(at / DAY_MS) * DAY_MS : findStartOfDay(at, PACIFIC_TIME_ZONE);
+  return Math.floor(at / DAY_MS) * DAY_MS;
 }
 
 /** The next reset of a fixed window after `at`. */
 function findNextReset(limit: RateLimit, at: number): number {
-  const last = findLastReset(limit, at);
-  // A day later, give or take a daylight-saving hour.
-  return findLastReset(limit, last + DAY_MS + 3 * 3_600_000);
+  return limit.window.kind === "fixed" ? findLastReset(limit, at) + DAY_MS : at;
 }
 
 async function listUsage(db: D1Database, providerId: ProviderId, accountId: AccountId, limit: RateLimit, at: number): Promise<UsageRow[]> {
@@ -160,7 +155,7 @@ export function releasePost(db: D1Database, deliveryId: string): D1PreparedState
   return db.prepare("DELETE FROM budget_usage WHERE delivery_id = ? AND action = 'post'").bind(deliveryId);
 }
 
-/** Records what a Step spent beyond the post itself (uploads, quota units); statements for the outcome's batch. */
+/** Records what a Step spent beyond the post itself (uploads); statements for the outcome's batch. */
 export function recordSpending(db: D1Database, providerId: ProviderId, accountId: AccountId, deliveryId: string, spent: BudgetCost, at: number): D1PreparedStatement[] {
   return Object.entries(spent)
     .filter(([action, amount]) => action !== "post" && amount && amount > 0)

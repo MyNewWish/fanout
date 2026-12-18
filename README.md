@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A lightweight alternative to [Postiz](https://postiz.com) and [TryPost](https://trypost.it), without the complex setup: no server, no Docker, no database to run. One click deploys it to your own Cloudflare account.
 
-A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (your profile and Company Pages), Threads, Instagram, Facebook Pages, Facebook Business Pages, TikTok and YouTube, from the dashboard or from an AI assistant over MCP.
+A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (your profile and Company Pages), Threads, Instagram, Facebook Pages, Facebook Business Pages and TikTok, from the dashboard or from an AI assistant over MCP.
 
 - Schedule posts or send them now, with images and video, to several accounts on each network.
 - Fanout keeps to each network's limits: it waits rather than go over, and tells you why.
@@ -32,7 +32,6 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 | Facebook Business Pages | Tested | A text post to a Page owned by a Business portfolio |
 | LinkedIn (personal) | Tested | Text posts and a post with an image, to a personal profile |
 | LinkedIn Pages | Tested | Posting as a Company Page |
-| YouTube | Tested | Video uploads to two channels |
 | X | Not tested | The developer app is set up, but X charges for every post from prepaid credits, so no real post was sent |
 | Bluesky | Not tested | |
 | Threads | Not tested | |
@@ -44,7 +43,7 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 | Deploy button, setting secrets after deploy | Tested |
 | Sign-in with Google | Tested |
 | Media upload, and deleting Media once it's published | Tested |
-| Token expiry warnings (YouTube's 7-day logins) | Tested |
+| Token expiry warnings | Tested |
 | MCP server with Claude as the AI assistant | Tested |
 | Notification emails | Not tested |
 

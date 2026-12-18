@@ -71,7 +71,7 @@ export interface ApiError {
   error: {
     code: ApiErrorCode;
     message: string;
-    /** Dotted path of the offending input, e.g. "optionsByProvider.youtube.title"; null when not about one field. */
+    /** Dotted path of the offending input, e.g. "optionsByProvider.tiktok.privacy"; null when not about one field. */
     field: string | null;
   };
 }

@@ -19,7 +19,7 @@ function formatMegabytes(bytes: number): string {
   return `${Math.round(bytes / 100_000) / 10} MB`;
 }
 
-const ACTION_UNITS: Record<RateLimit["action"], string> = { post: "posts", upload: "uploads", quota_unit: "API quota units" };
+const ACTION_UNITS: Record<RateLimit["action"], string> = { post: "posts", upload: "uploads" };
 
 /** One line per limit, ending with how Fanout keeps to them. */
 export function describeLimits(content: ContentLimits, rateLimits: RateLimit[]): string[] {

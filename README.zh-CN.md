@@ -4,7 +4,7 @@
 
 轻量版的 [Postiz](https://postiz.com) 和 [TryPost](https://trypost.it)，没有复杂的部署：不用服务器，不用 Docker，也不用自己运维数据库。一键部署到你自己的 Cloudflare 账号。
 
-一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram、Facebook 主页、Facebook 商务主页、TikTok 和 YouTube 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
+一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram、Facebook 主页、Facebook 商务主页和 TikTok 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
 
 - 定时发布或立即发布，支持图片和视频，每个平台可以发到多个账号。
 - Fanout 遵守每个平台的频率限制：宁可等待也不超限，并告诉你原因。
@@ -32,7 +32,6 @@
 | Facebook 商务主页 | 已测试 | 向商务资产组合（Business portfolio）拥有的主页发布文字帖 |
 | LinkedIn（个人） | 已测试 | 向个人主页发布文字帖和带图片的帖子 |
 | LinkedIn 公司主页 | 已测试 | 以公司主页身份发布 |
-| YouTube | 已测试 | 向两个频道上传视频 |
 | X | 未测试 | 开发者应用已配置，但 X 每发一条帖子都从预付额度中扣费，所以没有发布真实帖子 |
 | Bluesky | 未测试 | |
 | Threads | 未测试 | |
@@ -44,7 +43,7 @@
 | 部署按钮，部署后再设置密钥 | 已测试 |
 | 用 Google 登录 | 已测试 |
 | 上传媒体，发布后删除媒体 | 已测试 |
-| 令牌过期提醒（YouTube 的 7 天登录） | 已测试 |
+| 令牌过期提醒 | 已测试 |
 | MCP 服务器，用 Claude 作为 AI 助手 | 已测试 |
 | 通知邮件 | 未测试 |
 

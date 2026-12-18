@@ -77,7 +77,7 @@ export const echoProvider = defineProvider({
   },
   rateLimits: [
     { scope: "account", action: "post", limit: 50, windowMs: 86_400_000, window: { kind: "rolling" }, source: "https://developers.echo.example/limits" },
-    { scope: "app", action: "quota_unit", limit: 1_000, windowMs: 86_400_000, window: { kind: "fixed", resetsAt: "utc_midnight" }, source: "https://developers.echo.example/limits" },
+    { scope: "app", action: "upload", limit: 1_000, windowMs: 86_400_000, window: { kind: "fixed", resetsAt: "utc_midnight" }, source: "https://developers.echo.example/limits" },
   ],
   options: z.object({
     // The network requires the user to choose: no default, so the composer never pre-fills it.
@@ -92,8 +92,6 @@ export const echoProvider = defineProvider({
   async loadComposerHints({ account }) {
     return { notices: [`Posting as @${account.username ?? "unknown"}`], choicesByOption: { audience: ["public", "followers"] }, disabledOptions: [], maxVideoDurationMs: null };
   },
-  // Each image upload costs 10 quota units on top of the post.
-  estimateCost: (post) => ({ post: 1, quota_unit: post.media.length * 10 }),
   validatePost: (post) => (post.options.tags.some((t) => post.text.includes(`#${t}`)) ? ["A tag is already in the text as a hashtag."] : []),
   async publish(ctx, input) {
     const headers = { ...auth(ctx.account.tokens.accessToken), "content-type": "application/json" };
@@ -104,7 +102,7 @@ export const echoProvider = defineProvider({
       const res = await ctx.fetch(`${ECHO_API}/media`, { method: "POST", headers: auth(ctx.account.tokens.accessToken), body: await new Response(await next.open()).arrayBuffer() });
       if (!res.ok) return { kind: "error", message: `Echo media upload returned ${res.status}`, isRetryable: res.status >= 500, needsReconnect: false, retryAfterMs: null, spent: {} };
       const { media_id } = (await res.json()) as { media_id: string };
-      return { kind: "wait", afterMs: 1000, state: { uploaded: [...uploaded, media_id] }, spent: { quota_unit: 10 } };
+      return { kind: "wait", afterMs: 1000, state: { uploaded: [...uploaded, media_id] }, spent: { upload: 1 } };
     }
     const res = await ctx.fetch(`${ECHO_API}/posts`, {
       method: "POST",

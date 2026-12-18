@@ -18,7 +18,7 @@ describe("Provider interface", () => {
   });
 
   it("refuses a publish step whose options don't match the schema", () => {
-    const { publish: _p, options: _o, validatePost: _v, estimateCost: _e, ...rest } = echoProvider;
+    const { publish: _p, options: _o, validatePost: _v, ...rest } = echoProvider;
     defineProvider({
       ...rest,
       options: z.object({ title: z.string() }),
@@ -55,6 +55,6 @@ describe("Provider interface", () => {
 
   it("has exactly three step outcomes, each reporting what it spent", () => {
     expectTypeOf<StepResult["kind"]>().toEqualTypeOf<"done" | "wait" | "error">();
-    expectTypeOf<StepResult["spent"]>().toEqualTypeOf<Partial<Record<"post" | "upload" | "quota_unit", number>>>();
+    expectTypeOf<StepResult["spent"]>().toEqualTypeOf<Partial<Record<"post" | "upload", number>>>();
   });
 });

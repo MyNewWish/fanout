@@ -107,7 +107,7 @@ export interface Media {
   type: MediaType;
   kind: MediaKind;
   sizeBytes: number;
-  /** Video length, when the uploader could read it; used for limits such as YouTube Shorts. */
+  /** Video length, when the uploader could read it; used for video length limits. */
   durationMs: number | null;
   width: number | null;
   height: number | null;
@@ -201,8 +201,8 @@ export interface PostEvent {
 
 // ---------- budgets ----------
 
-/** What a Budget counts: posts, uploads, or a network's own quota units (YouTube). */
-export const BUDGET_ACTIONS = ["post", "upload", "quota_unit"] as const;
+/** What a Budget counts: posts or uploads. */
+export const BUDGET_ACTIONS = ["post", "upload"] as const;
 /** What a Budget counts. */
 export type BudgetAction = (typeof BUDGET_ACTIONS)[number];
 /** How much of each action something uses. */

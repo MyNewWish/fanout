@@ -6,7 +6,7 @@
  * outcome is saved in the Delivery's own storage (the journal) before it is written to D1, and a saved
  * outcome is recorded again instead of calling the network again.
  */
-import type { AccountId, BudgetCost, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
+import type { AccountId, DeliveryError, DeliveryId, JsonObject, PostId, ProviderId } from "../../shared/domain";
 import { toWallTime } from "../../shared/wall-time";
 import { findReconnectAt, markAccountNeedsReconnect, readAccountRecord, saveAccountTokens } from "../accounts/account-store";
 import { readAppCredentials } from "../accounts/provider-app-store";
@@ -14,9 +14,9 @@ import { isRenewalDue, requestRenewal } from "../accounts/token-refresh";
 import { describeLimitWindow, findEarliestFit, recordSpending, refreshNetworkAllowance, releasePost, reservePost } from "../budgets/budget-store";
 import { KeyMismatchError } from "../config/key-check";
 import type { Env } from "../env";
-import { listOptionMediaKeys, type StepResult } from "../provider";
+import type { StepResult } from "../provider";
 import { deleteMediaIfPublished } from "../media/media-cleanup";
-import { createMediaHandles, listMediaRows, toMediaFacts } from "../media/media-store";
+import { createMediaHandles, listMediaRows } from "../media/media-store";
 import { findProvider } from "../providers/registry";
 import { raiseNotification } from "../notifications/notification-store";
 import { readSetting } from "../settings";
@@ -131,12 +131,6 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
   // Networks that fetch media themselves need a public address: the one recorded from signed-in visits.
   const media = await createMediaHandles(env, mediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
   const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
-  // Files options point at (YouTube's thumbnail), by option key.
-  const optionMediaIds = listOptionMediaKeys(provider).flatMap((key) => (typeof options[key] === "string" ? [[key, options[key]] as const] : []));
-  const optionMediaRows = await listMediaRows(env.DB, optionMediaIds.map(([, id]) => id));
-  if (optionMediaRows.length !== optionMediaIds.length || optionMediaRows.some((m) => m.deleted_at !== null)) return fail("An image the post's options point at is missing from Fanout. Edit the post and choose it again.");
-  const optionHandles = await createMediaHandles(env, optionMediaRows, (await readSetting(env.DB, "instance_url")) ?? "");
-  const optionMedia = Object.fromEntries(optionMediaIds.map(([key, id]) => [key, optionHandles.find((h) => h.id === id)!]));
   const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
   let result = await runStep(
     provider,
@@ -156,7 +150,7 @@ async function attemptStep(env: Env, delivery: DeliveryRow, stepNumber: number, 
       },
       now: () => Date.now(),
     },
-    { text, media, optionMedia, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
+    { text, media, options: provider.options.parse(options), state: JSON.parse(delivery.state) as JsonObject, stepNumber },
   );
   if (result.kind === "wait" && stepNumber >= RETRY_POLICY.maxStepsPerAttempt) {
     result = createErrorResult(`${provider.name} kept processing for too long. Try again later.`);
@@ -282,7 +276,7 @@ async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number
     });
     if (account) await refreshNetworkAllowance(env.DB, provider, { app: await readAppCredentials(env, provider), account, fetch: (input, init) => fetch(input, init) }, now);
   }
-  const fit = await findEarliestFit(env.DB, provider, accountId, await estimateCost(env, delivery), now);
+  const fit = await findEarliestFit(env.DB, provider, accountId, { post: 1 }, now);
   if (fit.earliestAt <= now) return null;
 
   const timeZone = (await readSetting(env.DB, "timezone")) ?? "UTC";
@@ -303,17 +297,6 @@ async function postponeIfOverBudget(env: Env, delivery: DeliveryRow, now: number
     ...refreshPostStatus(env.DB, postId, now),
   ]);
   return { afterMs: fit.earliestAt - now, isNewAttempt: true };
-}
-
-/** What the Delivery's post will use: the Provider's estimate (YouTube's quota units), or one post. */
-async function estimateCost(env: Env, delivery: DeliveryRow): Promise<BudgetCost> {
-  const provider = findProvider(delivery.provider_id);
-  const post = provider?.estimateCost ? await findPostRow(env.DB, delivery.post_id as PostId) : null;
-  if (!provider?.estimateCost || !post) return { post: 1 };
-  const media = (await listMediaRows(env.DB, JSON.parse(post.media_ids) as string[])).map(toMediaFacts);
-  const options = (JSON.parse(post.options_by_provider) as Record<string, JsonObject>)[provider.id] ?? {};
-  const text = (JSON.parse(post.text_by_provider) as Record<string, string>)[provider.id]?.trim() || post.text;
-  return provider.estimateCost({ text, media, options: provider.options.parse(options) });
 }
 
 /** "1 min", "20 min", "2 h". */

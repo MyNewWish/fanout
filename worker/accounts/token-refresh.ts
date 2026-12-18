@@ -96,14 +96,13 @@ export async function keepLoginsAlive(env: Env, now: number): Promise<void> {
       continue;
     }
     const refresh = provider.tokenRefresh;
-    // Others (X, YouTube) renew just before a Step: renewing hourly logins for nothing would waste calls.
+    // Others (X) renew just before a Step: renewing hourly logins for nothing would waste calls.
     if (refresh?.isRenewedInBackground && row.token_expires_at !== null && row.token_expires_at - refresh.refreshAheadMs <= now && renewalCount < MAX_RENEWALS_PER_RUN) {
       renewalCount++;
       const outcome = await requestRenewal(env, accountId);
       if (outcome !== "not_due") continue;
     }
-    const warningMs = refresh?.expiryWarningMs ?? EXPIRY_WARNING_MS;
-    if (row.reconnect_at !== null && row.reconnect_at - warningMs <= now) await warnOnce(env, provider, row, warningMs, now);
+    if (row.reconnect_at !== null && row.reconnect_at - EXPIRY_WARNING_MS <= now) await warnOnce(env, provider, row, EXPIRY_WARNING_MS, now);
   }
 }
 

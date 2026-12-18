@@ -77,7 +77,7 @@ describe("a Provider publishing through the interface", () => {
     const results = await runSteps(ctx, [image, image]);
     expect(results.map((r) => r.kind)).toEqual(["wait", "wait", "done"]);
     expect(calls).toEqual(["POST /media", "POST /media", "POST /posts"]);
-    expect(results[0]).toMatchObject({ state: { uploaded: ["x1"] }, spent: { quota_unit: 10 } });
+    expect(results[0]).toMatchObject({ state: { uploaded: ["x1"] }, spent: { upload: 1 } });
   });
 
   it("reports the network's Retry-After when it is rate limited", async () => {
@@ -100,9 +100,7 @@ describe("a Provider publishing through the interface", () => {
     expect(await echoProvider.loadComposerHints!(ctx)).toMatchObject({ notices: ["Posting as @ana"] });
   });
 
-  it("estimates its cost and adds its own validation", () => {
-    const facts = [{ ...image }];
-    expect(echoProvider.estimateCost!({ text: "Hi", media: facts, options: { audience: "public", tags: [] } })).toEqual({ post: 1, quota_unit: 10 });
+  it("adds its own validation", () => {
     expect(echoProvider.validatePost!({ text: "Hi #news", media: [], options: { audience: "public", tags: ["news"] } })).toEqual(["A tag is already in the text as a hashtag."]);
   });
 });

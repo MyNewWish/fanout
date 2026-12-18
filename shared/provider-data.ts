@@ -75,7 +75,7 @@ export interface MediaRule {
 export interface ContentLimits {
   maxChars: number;
   charCount: CharCount;
-  /** True when a Post needs at least one media file (Instagram, TikTok, YouTube). */
+  /** True when a Post needs at least one media file (Instagram, TikTok). */
   needsMedia: boolean;
   images: MediaRule;
   videos: MediaRule;
@@ -89,11 +89,11 @@ export interface RateLimit {
   /** "account": each Account has its own allowance. "app": shared by every Account of the Provider App. */
   scope: "account" | "app";
   action: BudgetAction;
-  /** In units of `action`: posts, uploads or quota units. */
+  /** In units of `action`: posts or uploads. */
   limit: number;
   windowMs: Millis;
   /** A rolling window, or fixed windows that reset at a set time. */
-  window: { kind: "rolling" } | { kind: "fixed"; resetsAt: "utc_midnight" | "pacific_midnight" };
+  window: { kind: "rolling" } | { kind: "fixed"; resetsAt: "utc_midnight" };
   /** Link to where the network documents this number. */
   source: string;
 }

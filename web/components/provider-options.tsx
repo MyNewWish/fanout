@@ -6,16 +6,12 @@
  * and checkboxes. Per-Account hints (TikTok's creator info) narrow the choices, switch options off and
  * add notices. Providers with no options and no notices show nothing.
  */
-import { useState } from "react";
 import type { ProviderSummary } from "../../shared/api";
-import type { JsonObject, JsonValue, Media } from "../../shared/domain";
+import type { JsonObject, JsonValue } from "../../shared/domain";
 import type { ComposerHints } from "../../shared/provider-data";
-import { readFormError } from "../api";
-import { uploadFile } from "../media";
 import { INPUT_CLASS } from "./field-input";
 import { Markdown } from "./markdown";
-import { MediaTile } from "./media-tile";
-import { buttonClass, Card } from "./ui";
+import { Card } from "./ui";
 
 /** One property of an options schema, as zod writes it. */
 interface OptionSchema {
@@ -28,8 +24,6 @@ interface OptionSchema {
   maxLength?: number;
   /** What the server uses when the option is left out. */
   default?: JsonValue;
-  /** The option holds the id of an uploaded file of this kind (YouTube's custom thumbnail). */
-  "x-media"?: "image";
   /** Readable names for enum values, from the Provider's `.meta()`. */
   "x-labels"?: Record<string, string>;
 }
@@ -66,59 +60,6 @@ export function mergeHints(all: ComposerHints[]): ComposerHints | null {
     disabledOptions: [...new Set(all.flatMap((h) => h.disabledOptions))],
     maxVideoDurationMs: durations.length ? Math.min(...durations) : null,
   };
-}
-
-/** Picks an image for an option, uploading it as Media; the option holds its id. */
-function ImageOption({ label, mediaId, help, helpId, onChange }: { label: string; mediaId: string | undefined; help: React.ReactNode; helpId: string; onChange: (mediaId: string | undefined) => void }) {
-  const [chosen, setChosen] = useState<Media | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const shown = chosen && chosen.id === mediaId ? chosen : null;
-  return (
-    <div className="flex flex-col gap-1.5 text-sm font-semibold">
-      {label}
-      <div className="flex items-center gap-3">
-        {mediaId ? (
-          <>
-            {shown ? <MediaTile media={shown} size={56} /> : null}
-            <span className="text-muted text-[13px] font-normal">{shown?.filename ?? "Image chosen"}</span>
-            <button type="button" className={buttonClass()} onClick={() => onChange(undefined)}>
-              Remove
-            </button>
-          </>
-        ) : (
-          <label className={buttonClass()}>
-            Choose image
-            <input
-              type="file"
-              accept="image/jpeg,image/png"
-              className="sr-only"
-              aria-describedby={help ? helpId : undefined}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (!file) return;
-                setStatus(`Uploading ${file.name}…`);
-                try {
-                  const media = await uploadFile(file);
-                  setChosen(media);
-                  setStatus(null);
-                  onChange(media.id);
-                } catch (error) {
-                  setStatus(readFormError(error).message);
-                }
-              }}
-            />
-          </label>
-        )}
-      </div>
-      {status ? (
-        <span role="status" className="text-muted text-[13px] font-normal">
-          {status}
-        </span>
-      ) : null}
-      {help}
-    </div>
-  );
 }
 
 /** The options card for one Provider; null when there's nothing to show. */
@@ -166,9 +107,6 @@ export function ProviderOptionsCard({
               {help}
             </span>
           ) : null;
-          if (option["x-media"]) {
-            return <ImageOption key={key} label={label} mediaId={typeof values[key] === "string" ? values[key] : undefined} help={helpLine} helpId={helpId} onChange={(id) => set(key, id)} />;
-          }
           // Until the user chooses, show what the server will use.
           const value = values[key] ?? option.default;
           if (option.type === "boolean") {

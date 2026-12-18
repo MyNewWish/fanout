@@ -91,8 +91,6 @@ export interface TokenRefresh {
    * them inside `refreshAheadMs` even with no post due. Others renew just before a Step.
    */
   isRenewedInBackground: boolean;
-  /** How long before a login that can't renew dies to warn; default 7 days. Shorter for short logins (YouTube's 7-day Testing logins). */
-  expiryWarningMs?: Millis;
   /** False when this login can't be refreshed (LinkedIn without a refresh token); the user is warned 7 days ahead instead. */
   canRefresh(tokens: Tokens): boolean;
   refreshTokens(ctx: ProviderContext): Promise<Tokens>;
@@ -130,8 +128,6 @@ export interface MediaHandle extends MediaFacts {
 /** What a publish Step receives. */
 export interface StepInput<Options> extends Omit<PostDraft<Options>, "media"> {
   media: MediaHandle[];
-  /** Files an option points at (YouTube's custom thumbnail), by option key. */
-  optionMedia?: Record<string, MediaHandle>;
   /** What the previous Step of this attempt saved; {} on the first Step. */
   state: JsonObject;
   /** 1 on the first Step of this attempt. */
@@ -190,8 +186,6 @@ export interface Provider<Options extends z.ZodObject = z.ZodObject> {
   readAllowance?(ctx: ProviderContext): Promise<RemainingAllowance[]>;
   /** Per-Account facts the composer must show before posting (TikTok creator info). */
   loadComposerHints?(ctx: ProviderContext): Promise<ComposerHints>;
-  /** Budget a Post will use; omitted means one post. YouTube adds its quota units. */
-  estimateCost?(post: PostDraft<z.output<Options>>): BudgetCost;
   /** Checks the options schema can't express (e.g. Bluesky's byte limit). Returns problems in plain words. */
   validatePost?(post: PostDraft<z.output<Options>>): string[];
   /** Runs one Step. Must be safe to call again with the same state after a crash. */
@@ -209,12 +203,4 @@ export function defineProvider<Options extends z.ZodObject>(provider: Provider<O
 /** The Provider's options as JSON Schema, for the composer's generated fields. */
 export function toOptionsJsonSchema(provider: AnyProvider): JsonObject {
   return z.toJSONSchema(provider.options, { io: "input" }) as JsonObject;
-}
-
-/** Options that hold the id of an uploaded file, marked `.meta({ "x-media": "image" })` in the schema. */
-export function listOptionMediaKeys(provider: AnyProvider): string[] {
-  const properties = (toOptionsJsonSchema(provider).properties ?? {}) as Record<string, JsonObject>;
-  return Object.entries(properties)
-    .filter(([, schema]) => typeof schema["x-media"] === "string")
-    .map(([key]) => key);
 }
