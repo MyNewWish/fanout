@@ -175,6 +175,18 @@ describe("a weak ENCRYPTION_KEY", () => {
     expect(setup.configurationProblems).toEqual([expect.objectContaining({ variable: "ENCRYPTION_KEY", severity: "blocking" })]);
   });
 
+  it("warns about a MEDIA_STORAGE_LIMIT_GB that isn't a positive number, or that goes past R2's free 10 GB", async () => {
+    for (const [value, code] of [["abc", "media_storage_limit_invalid"], ["0", "media_storage_limit_invalid"], ["-1", "media_storage_limit_invalid"], ["12", "media_storage_limit_above_free_tier"]] as const) {
+      const env = createWorkingEnv();
+      env.MEDIA_STORAGE_LIMIT_GB = value;
+
+      const problems = await readBootstrapProblems(env);
+
+      expect(problems).toEqual([expect.objectContaining({ code, variable: "MEDIA_STORAGE_LIMIT_GB", severity: "warning" })]);
+      expect(JSON.stringify(problems)).not.toContain(`"${value}"`);
+    }
+  });
+
   it("lets a fresh deploy start with no ALLOWED_EMAILS or ENCRYPTION_KEY: locked, with both named and a key offered", async () => {
     const env = createFakeEnv();
     Object.assign(env, { ALLOWED_EMAILS: undefined, ENCRYPTION_KEY: undefined });

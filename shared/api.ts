@@ -170,6 +170,13 @@ export interface McpConsentRequest {
 export interface Settings {
   timezone: string;
   email: EmailStatus;
+  mediaStorage: MediaStorage;
+}
+
+/** Stored Media against the limit uploads are refused past. */
+export interface MediaStorage {
+  usedBytes: number;
+  limitBytes: number;
 }
 
 /** Everything the dashboard loads on start. */
@@ -300,6 +307,10 @@ export const CLOUDFLARE_SECRETS_URL = "https://dash.cloudflare.com/?to=/:account
 
 /** An ENCRYPTION_KEY shorter than this is weak (32 random bytes encode to 44 base64 characters). */
 export const MIN_ENCRYPTION_KEY_LENGTH = 32;
+/** The media storage limit without MEDIA_STORAGE_LIMIT_GB: small, so an instance is tried out before it grows. */
+export const DEFAULT_MEDIA_STORAGE_LIMIT_GB = 1;
+/** R2's free storage per account; above it R2 bills rather than stops. */
+export const R2_FREE_STORAGE_GB = 10;
 
 /** Whether sign-in works yet; before it does, only the public setup page is shown. */
 export interface SetupState {
@@ -332,6 +343,8 @@ export const CONFIGURATION_PROBLEM_CODES = [
   "sign_in_app_incomplete",
   "email_incomplete",
   "email_from_invalid",
+  "media_storage_limit_invalid",
+  "media_storage_limit_above_free_tier",
 ] as const;
 /** One of CONFIGURATION_PROBLEM_CODES. */
 export type ConfigurationProblemCode = (typeof CONFIGURATION_PROBLEM_CODES)[number];

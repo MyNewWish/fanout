@@ -3,7 +3,7 @@
 
 // Uploading media, serving it by signed link, thumbnails, and posting it to Bluesky (spec, seam 1).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountSummary, ApiError, Page, PostDetail, PostSummary } from "../../shared/api";
+import type { AccountSummary, ApiError, Page, PostDetail, PostSummary, Settings } from "../../shared/api";
 import type { Media } from "../../shared/domain";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
@@ -46,6 +46,53 @@ async function uploadMedia(type: string, size = 2048, extraHeaders: Record<strin
 async function fetchAsStranger(url: string, headers: Record<string, string> = {}): Promise<Response> {
   return worker.fetch(new Request(url, { headers }), world.env, createFakeContext());
 }
+
+describe("the media storage limit", () => {
+  const GB = 1024 ** 3;
+
+  /** A stored file of this size, as if uploaded earlier; `deletedAt` marks its file as already deleted. */
+  async function seedStoredMedia(sizeBytes: number, deletedAt: number | null = null): Promise<void> {
+    await world.env.DB.prepare(
+      "INSERT INTO media (id, r2_key, filename, type, size_bytes, created_at, deleted_at) VALUES ('med_seed', 'media/med_seed/a.mp4', 'a.mp4', 'video/mp4', ?, ?, ?)",
+    )
+      .bind(sizeBytes, Date.now(), deletedAt)
+      .run();
+  }
+
+  it("refuses an upload that would go past the default 1 GB, before storing anything", async () => {
+    await seedStoredMedia(GB - 1000);
+    const objectsBefore = world.env.MEDIA.objects.size;
+
+    const { status, body } = await upload("image/jpeg", 2048);
+
+    expect(status).toBe(400);
+    expect((body as ApiError).error.message).toContain("storage is full");
+    expect((body as ApiError).error.message).toContain("MEDIA_STORAGE_LIMIT_GB");
+    expect(world.env.MEDIA.objects.size).toBe(objectsBefore);
+  });
+
+  it("accepts it once MEDIA_STORAGE_LIMIT_GB raises the limit", async () => {
+    await seedStoredMedia(GB - 1000);
+    world.env.MEDIA_STORAGE_LIMIT_GB = "2";
+
+    expect((await upload("image/jpeg", 2048)).status).toBe(200);
+  });
+
+  it("doesn't count files that were already deleted", async () => {
+    await seedStoredMedia(GB - 1000, Date.now());
+
+    expect((await upload("image/jpeg", 2048)).status).toBe(200);
+  });
+
+  it("shows how much is used and the limit in Settings", async () => {
+    await uploadMedia("image/jpeg", 2048);
+    world.env.MEDIA_STORAGE_LIMIT_GB = "0.5";
+
+    const settings = (await world.call<Settings>("GET", "/api/settings")).body;
+
+    expect(settings.mediaStorage).toEqual({ usedBytes: 2048, limitBytes: GB / 2 });
+  });
+});
 
 describe("uploading", () => {
   it("stores a safe file and describes it, with the facts the browser read", async () => {

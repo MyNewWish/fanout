@@ -38,4 +38,6 @@ export interface Env {
   EMAIL_FROM?: string;
   /** Comma-separated recipients; falls back to ALLOWED_EMAILS. Each must be a verified destination on the Free plan. */
   NOTIFY_EMAILS?: string;
+  /** How much stored Media Fanout accepts, in GB. Optional; DEFAULT_MEDIA_STORAGE_LIMIT_GB without it. */
+  MEDIA_STORAGE_LIMIT_GB?: string;
 }
