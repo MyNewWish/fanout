@@ -13,7 +13,8 @@ import { callGraph, GRAPH_VERSION, readGraphId, sendGraph, toGraphError } from "
 
 const API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const VIDEO_API = `https://graph-video.facebook.com/${GRAPH_VERSION}`;
-const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement"];
+// business_management: without it, Meta leaves Pages owned by a Business portfolio out of the Page list.
+const SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management"];
 const MAX_IMAGE_COUNT = 10;
 
 /** Where an attempt is: the unpublished photos uploaded so far. */
@@ -75,7 +76,7 @@ export const facebookProvider = defineProvider({
       },
       {
         title: "Add the permissions",
-        body: "Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts** and **pages_read_engagement**.",
+        body: "Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts**, **pages_read_engagement** and **business_management**. Fanout needs business_management to see Pages that a Business portfolio (Meta Business Suite) owns.",
       },
       {
         title: "Add the redirect URL",
@@ -87,7 +88,10 @@ export const facebookProvider = defineProvider({
         body: "Under **App settings › Basic**, copy the **App ID** and **App secret** into the form below.",
       },
     ],
-    testModeNotes: ["While the app is in Development mode, it posts only to Pages of people with a role on the app. Your own Pages are fine."],
+    testModeNotes: [
+      "While the app is in Development mode, it posts only to Pages of people with a role on the app. Your own Pages are fine.",
+      "If you added the app before business_management was asked for, connect again and choose your Pages and Business portfolio.",
+    ],
   },
   appFields: [
     { key: "appId", label: "App ID", help: "Under App settings › Basic.", pattern: "^[0-9]{6,}$" },
@@ -129,7 +133,7 @@ export const facebookProvider = defineProvider({
           },
         ];
       });
-      if (connected.length === 0) throw new ProviderError("Facebook found no Pages. Make sure you manage a Page and chose it when signing in.");
+      if (connected.length === 0) throw new ProviderError("Facebook found no Pages. Make sure you manage a Page and chose it when signing in, and that your Meta app has the business_management permission.");
       return connected;
     },
   },

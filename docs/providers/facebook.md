@@ -16,7 +16,7 @@ In **Meta for Developers › My Apps › Create app**, choose the use case **Man
 
 ### 2. Add the permissions
 
-Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts** and **pages_read_engagement**.
+Under **Use cases › Manage everything on your Page › Customize**, add **pages_show_list**, **pages_manage_posts**, **pages_read_engagement** and **business_management**. Fanout needs business_management to see Pages that a Business portfolio (Meta Business Suite) owns.
 
 ### 3. Add the redirect URL
 
@@ -49,5 +49,6 @@ Under **App settings › Basic**, copy the **App ID** and **App secret** into th
 ## Good to know
 
 - While the app is in Development mode, it posts only to Pages of people with a role on the app. Your own Pages are fine.
+- If you added the app before business_management was asked for, connect again and choose your Pages and Business portfolio.
 
 [Facebook Pages API documentation](https://developers.facebook.com/docs/pages-api)
