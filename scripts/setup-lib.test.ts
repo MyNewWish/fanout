@@ -8,13 +8,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   buildCommand,
-  findExistingKvName,
-  findKvNamespaceId,
   generateKey,
   parseEmailList,
   parseSecretNames,
   planSecrets,
-  setKvNamespaceId,
 } from "./setup-lib.mjs";
 
 describe("planSecrets", () => {
@@ -118,30 +115,5 @@ describe("wrangler.jsonc environments", () => {
 
     expect(config.env.r2).toEqual({ name: config.name, ...bindings, r2_buckets: media });
     expect(config.env.r2andemail).toEqual({ name: config.name, ...bindings, r2_buckets: media, send_email: [{ name: "EMAIL" }] });
-  });
-});
-
-describe("reusing a KV namespace an earlier deploy created", () => {
-  const refusal = `✘ [ERROR] Couldn't provision KV Namespace binding "OAUTH_KV" for Worker "fanout".\n  The KV Namespace "fanout-oauth-kv" already exists. A previous deploy may have created it before the Worker upload failed.`;
-
-  it("finds the namespace name in wrangler's refusal, and nothing in other errors", () => {
-    expect(findExistingKvName(refusal)).toBe("fanout-oauth-kv");
-    expect(findExistingKvName("✘ [ERROR] Authentication error [code: 10000]")).toBeNull();
-  });
-
-  it("finds its id in the namespace list", () => {
-    const listed = 'Some banner\n[{ "id": "aaa", "title": "other" }, { "id": "bbb", "title": "fanout-oauth-kv" }]';
-
-    expect(findKvNamespaceId(listed, "fanout-oauth-kv")).toBe("bbb");
-    expect(findKvNamespaceId(listed, "missing")).toBeNull();
-    expect(findKvNamespaceId("not json", "fanout-oauth-kv")).toBeNull();
-  });
-
-  it("points every OAUTH_KV binding in the real wrangler.jsonc at it", () => {
-    const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-
-    // The top level and both environments.
-    expect(setKvNamespaceId(config, "bbb").split('{ "binding": "OAUTH_KV", "id": "bbb" }')).toHaveLength(4);
-    expect(() => setKvNamespaceId("{}", "bbb")).toThrow();
   });
 });

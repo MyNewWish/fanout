@@ -1,6 +1,6 @@
 {
   "name": "fanout",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Fanout: a self-hosted social media scheduler on the Cloudflare free plan. One post, many accounts, driven from the dashboard or an AI assistant over MCP.",
   "license": "AGPL-3.0-only",
@@ -12,7 +12,7 @@
     "dev": "npm run build && wrangler dev --env r2andemail",
     "dev:web": "vite",
     "build": "vite build",
-    "deploy": "npm run build && node scripts/deploy.mjs",
+    "deploy": "npm run build && wrangler deploy",
     "setup": "node scripts/setup.mjs",
     "generate-key": "node scripts/generate-key.mjs",
     "typecheck": "tsc -p tsconfig.shared.json && tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p tsconfig.node.json",

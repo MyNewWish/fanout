@@ -33,8 +33,8 @@
   // The safety net: re-arms any Delivery whose alarm went missing. Free plan allows 5 crons.
   "triggers": { "crons": ["*/15 * * * *"] },
   // The default deploy has no R2 bucket and no email, so it works on any account (the Deploy button refuses
-  // R2 on accounts without it). To add them, set the build's deploy command to `npm run deploy -- --env r2`
-  // (uploads; enable R2 first) or `npm run deploy -- --env r2andemail` (uploads and Notification emails;
+  // R2 on accounts without it). To add them, set the build's deploy command to `npx wrangler deploy --env r2`
+  // (uploads; enable R2 first) or `npx wrangler deploy --env r2andemail` (uploads and Notification emails;
   // needs a domain onboarded to Email Service, then the EMAIL_FROM secret), and build again.
   // An environment inherits everything above except bindings, so each repeats them; a test keeps them in step.
   // "name" stops wrangler deploying a second Worker called fanout-<env>.

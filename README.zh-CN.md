@@ -14,9 +14,9 @@
 - **活动**页面记录你和你批准的 AI 助手在 Fanout 里做过的事：登录和每一次修改，保留 90 天。
 - Fanout 会自己检查配置，并准确指出哪个变量错了、怎么改（见[配置](#配置)）。
 
-> **状态：v2.0，已用 Facebook、LinkedIn 和 YouTube 的真实账号测试。** 通过部署按钮部署，并向真实的个人和公司账号发布了文字、图片和视频（见[已测试的内容](#已测试的内容)）。其他平台通过了自动化测试（共 431 个，针对每个平台的模拟实现），但还没有向真实账号发布过。
+> **状态：v3.0。** Provider 改名为 **Connector（连接器）**，移除了 YouTube，部署按钮在任何账号上都能用（上传和邮件通过 `--env` 添加，见[部署](#部署)）。v3.0 需要全新部署：它无法升级 v2 的数据库。v2.0 曾通过部署按钮部署，并向真实的个人和公司账号发布了文字、图片和视频（见[已测试的内容](#已测试的内容)）。其他平台通过了自动化测试（共 419 个，针对每个平台的模拟实现），但还没有向真实账号发布过。
 >
-> Fanout 几乎完全由 Claude Code 编写需求、设计和实现，人只负责做决定和在各平台的开发者控制台里点击操作：[v0.1.0 是怎么构建的](docs/how-it-was-built.md)（一天完成），[v1.1 是怎么构建的](docs/how-v1.1-was-built.md)（安全加固版本，约一个半小时），以及 [v2.0 是怎么构建的](docs/how-v2.0-was-built.md)（首次真实部署和公司主页）。
+> Fanout 几乎完全由 Claude Code 编写需求、设计和实现，人只负责做决定和在各平台的开发者控制台里点击操作：[v0.1.0 是怎么构建的](docs/how-v1.0-was-built.md)（一天完成），[v1.1 是怎么构建的](docs/how-v1.1-was-built.md)（安全加固版本，约一个半小时），[v2.0 是怎么构建的](docs/how-v2.0-was-built.md)（首次真实部署和公司主页），以及 [v3.0 是怎么构建的](docs/how-v3.0-was-built.md)（连接器，以及在任何账号上都能用的部署）。
 
 | 帖子 | 账号 | 平台 |
 |---|---|---|
@@ -51,16 +51,18 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库、KV 命名空间，以及（启用了 R2 时）R2 存储桶，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
+这个按钮会把本仓库 fork 到你的 GitHub 账号，并部署到你 Cloudflare 账号的 Workers 免费套餐上。它会自动创建 D1 数据库和 KV 命名空间，不需要填写任何内容：所有密钥都在部署之后添加（见[部署之后](#部署之后)）。
 
-**首次部署不含上传和邮件**，因此任何账号都能部署成功。Fanout 可以发布文字帖子；管理后台会提示上传已关闭。之后想开启它们，无需修改任何代码：
+**这个按钮部署的版本不含上传和邮件**，因此任何账号都能部署成功。Fanout 可以发布文字帖子；管理后台会提示上传已关闭。
 
-| 你想要 | 先做 | 部署命令（**Workers & Pages › fanout › Settings › Builds**） |
+**想要上传，或上传加邮件**，先完成下表中的前置步骤，再从 GitHub 导入本仓库（**Workers & Pages › Create › Import a repository**），并填写表中的部署命令。如果已经用按钮部署过，就在 **Workers & Pages › fanout › Settings › Builds** 中修改部署命令。两种方式都不需要改代码。
+
+| 你想要 | 前置步骤 | 部署命令 |
 |---|---|---|
-| 上传（图片和视频） | 启用 **R2 Object Storage**（10 GB 以内免费，但 Cloudflare 要求绑定付款方式） | `npm run deploy -- --env r2` |
-| 上传和通知邮件 | 再把一个域名接入 **Email Service**，然后设置 `EMAIL_FROM` | `npm run deploy -- --env r2andemail` |
+| 上传（图片和视频） | 启用 **R2 Object Storage**（10 GB 以内免费，但 Cloudflare 要求绑定付款方式） | `npx wrangler deploy --env r2` |
+| 上传和通知邮件 | 再把一个域名接入 **Email Service**，然后设置 `EMAIL_FROM` | `npx wrangler deploy --env r2andemail` |
 
-然后重新构建（推送一个提交，或点 **Retry build**）。Instagram 和 TikTok 每篇帖子都需要文件，所以需要 R2。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
+修改部署命令后，重新构建（推送一个提交，或点 **Retry build**）。Instagram 和 TikTok 每篇帖子都需要文件，所以需要 R2。R2 超出免费额度后不会停止服务，而是对超出部分收费，所以 Fanout 默认在已存储的媒体达到 **1 GB** 时拒绝上传；需要更多时用 `MEDIA_STORAGE_LIMIT_GB` 调高。媒体发布后，Fanout 也会将其删除。
 
 ### 或者用终端
 
@@ -94,7 +96,7 @@ npm run setup
 ### 部署失败时
 
 - **已启用 R2 但上传仍是关闭的**：部署命令里没有 `--env r2`。按上表设置，然后重新构建。
-- **`The KV Namespace "fanout-oauth-kv" already exists`**：第一次部署在创建命名空间之后、上传 Worker 之前失败了。`npm run deploy`（构建的部署命令）会自动复用这个命名空间并重新部署。如果构建用的是 `npx wrangler deploy`，就把部署命令改为 `npm run deploy`（**Settings › Builds**），或者在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），然后重试。不要把它的 ID 写进 `wrangler.jsonc`。
+- **`The KV Namespace "fanout-oauth-kv" already exists`**：首次部署在创建命名空间之后、上传 Worker 之前失败了，所以重试时无法判断这个命名空间是自己的。在 **Storage & Databases › KV** 下删除 `fanout-oauth-kv`（它是空的，因为 Worker 从未运行过），或者运行 `npx wrangler kv namespace delete --namespace-id <它的 id>`，然后重试。不要把它的 ID 写进 `wrangler.jsonc`。成功部署一次之后，就不会再出现这个问题。
 
 更新：拉取最新代码后重新部署即可。数据库会在第一个请求时自己升级。
 
@@ -162,10 +164,11 @@ Fanout 由 Claude Code（Opus 5.5）构建。人负责提问、做决定，以�
 
 | 版本 | 新增内容 | 自动化程度 | Claude 活跃时间 | 总耗时 | 人发送的消息 | Claude token（输出 / 缓存读取） | Claude 费用 |
 |---|---|---|---|---|---|---|---|
-| [v0.1.0](docs/how-it-was-built.md) | 整个应用：8 个平台、管理后台、调度器、MCP 服务器 | 需求、25 个任务单、代码和评审全部由 Claude 完成；连续 14 个任务单期间人没有发送任何消息 | 约 6 小时 | 17.5 小时 | 约 10 条做决定的消息 | 1.2 M / 200.4 M | $91.03 |
+| [v0.1.0](docs/how-v1.0-was-built.md) | 整个应用：8 个平台、管理后台、调度器、MCP 服务器 | 需求、25 个任务单、代码和评审全部由 Claude 完成；连续 14 个任务单期间人没有发送任何消息 | 约 6 小时 | 17.5 小时 | 约 10 条做决定的消息 | 1.2 M / 200.4 M | $91.03 |
 | [v1.1](docs/how-v1.1-was-built.md) | 安全加固：活动日志、配置检查 | 安全扫描、2 份需求、7 个任务单由最多 3 个并行智能体完成，双维度评审 | 41 分钟（另有 69 分钟的子智能体并行运行） | 1 小时 20 分钟 | 15 | 311 k / 43.9 M | $18.56 |
 | [v2.0](docs/how-v2.0-was-built.md) | 首次真实部署、公司主页、1 GB 媒体上限 | 真实使用中发现的每个问题都由 Claude 诊断、修复、测试并合并；人负责控制台操作 | 约 2 小时 40 分钟（另有 18 分钟子智能体） | 约 7.5 小时 | 52，大多是提问和粘贴的报错 | 195 k / 40 M | 约 $15–18（根据 token 估算） |
-| **合计** | 10 个平台，431 个自动化测试 | 没有一行代码由人编写 | **约 9.5 小时** | **约 26 小时** | **约 77** | **约 1.7 M / 284 M** | **约 $125–128** |
+| [v3.0](docs/how-v3.0-was-built.md) | Provider 改名为 Connector、移除 YouTube、部署按钮无需 R2 和邮件 | 改名、移除、部署修复和文档由 Claude 完成；人选定命名和部署方案，并执行真实部署 | 25 分钟（API 时间） | 3 小时 26 分钟 | 约 40 | 161 k / 48.8 M | $16.05 |
+| **合计** | 9 个平台，419 个自动化测试 | 没有一行代码由人编写 | **约 10 小时** | **约 29.5 小时** | **约 117** | **约 1.9 M / 333 M** | **约 $141–144** |
 
 ## 许可证
 

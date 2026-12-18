@@ -76,9 +76,9 @@ async function main() {
     process.exit(1);
   }
 
-  printStage(3, "Building and deploying (creates the D1 database `fanout` and a KV namespace; for uploads and email, deploy later with `npm run deploy -- --env r2` or `--env r2andemail`)");
+  printStage(3, "Building and deploying (creates the D1 database `fanout` and a KV namespace; for uploads and email, deploy later with `npx wrangler deploy --env r2` or `--env r2andemail`)");
   runOrExit("npm", ["run", "build"]);
-  const deployed = run("node", ["scripts/deploy.mjs"], { shouldCapture: true });
+  const deployed = runWrangler(["deploy"], { shouldCapture: true });
   process.stdout.write(deployed.stdout);
   process.stderr.write(deployed.stderr);
   if (deployed.status !== 0) process.exit(1);

@@ -14,9 +14,9 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 - The **Activity** page shows what you, and the AI assistants you approved, did in Fanout: sign-ins and every change, kept for 90 days.
 - Fanout checks its own configuration and says exactly which variable is wrong and how to fix it (see [Configuration](#configuration)).
 
-> **Status: v2.0, tested with real accounts on Facebook, LinkedIn and YouTube.** It was deployed with the Deploy button and posted text, images and videos to real personal and company accounts (see [What's been tested](#whats-been-tested)). The other networks pass their automated tests (431 of them, against fake versions of each network) but haven't posted to a real account yet.
+> **Status: v3.0.** Providers are now **Connectors**, YouTube is gone, and the Deploy button works on any account (uploads and email are added with `--env`, see [Deploy](#deploy)). v3.0 needs a new deployment: it can't upgrade a v2 database. v2.0 was deployed with the Deploy button and posted text, images and videos to real personal and company accounts (see [What's been tested](#whats-been-tested)). The other networks pass their automated tests (419 of them, against fake versions of each network) but haven't posted to a real account yet.
 >
-> Fanout was specified, designed and built almost entirely by Claude Code, with a human only making decisions and clicking through the networks' developer consoles: [how v0.1.0 was built](docs/how-it-was-built.md) in one day, [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half, and [how v2.0 was built](docs/how-v2.0-was-built.md), the first real-world deployment and Company Pages.
+> Fanout was specified, designed and built almost entirely by Claude Code, with a human only making decisions and clicking through the networks' developer consoles: [how v0.1.0 was built](docs/how-v1.0-was-built.md) in one day, [how v1.1 was built](docs/how-v1.1-was-built.md), a security-hardening release, in about an hour and a half, [how v2.0 was built](docs/how-v2.0-was-built.md), the first real-world deployment and Company Pages, and [how v3.0 was built](docs/how-v3.0-was-built.md), Connectors and a deploy that works on any account.
 
 | Posts | Accounts | Connectors |
 |---|---|---|
@@ -51,16 +51,18 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MyNewWish/fanout)
 
-The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database, the KV namespace and, when R2 is enabled, the R2 bucket for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
+The button forks this repo into your GitHub account and deploys it to your Cloudflare account on the Workers Free plan. It creates the D1 database and the KV namespace for you and asks for nothing: every secret is added afterwards (see [After deploying](#after-deploying)).
 
-**The first deploy has no uploads and no email**, so it works on any account. Fanout posts text; the dashboard says uploads are off. To add them later, without changing any code:
+**The button deploys without uploads and without email**, so it works on any account. Fanout posts text; the dashboard says uploads are off.
 
-| You want | Do this first | Deploy command (**Workers & Pages › fanout › Settings › Builds**) |
+**For uploads, or uploads and email,** do the first steps below, then import this repository from GitHub (**Workers & Pages › Create › Import a repository**) with the deploy command from the table. If you already deployed with the button, change the deploy command under **Workers & Pages › fanout › Settings › Builds** instead. No code changes either way.
+
+| You want | First steps | Deploy command |
 |---|---|---|
-| Uploads (images and videos) | Enable **R2 Object Storage** (free up to 10 GB, but Cloudflare asks for a payment method) | `npm run deploy -- --env r2` |
-| Uploads and Notification emails | Also onboard a domain to **Email Service**, then set `EMAIL_FROM` | `npm run deploy -- --env r2andemail` |
+| Uploads (images and videos) | Enable **R2 Object Storage** (free up to 10 GB, but Cloudflare asks for a payment method) | `npx wrangler deploy --env r2` |
+| Uploads and Notification emails | Also onboard a domain to **Email Service**, then set `EMAIL_FROM` | `npx wrangler deploy --env r2andemail` |
 
-Then run a new build (push a commit, or **Retry build**). Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
+After changing the deploy command, run a new build (push a commit, or **Retry build**). Instagram and TikTok need a file in every post, so they need R2. R2 keeps working past its free tier and bills the extra rather than stopping, so Fanout refuses uploads once stored Media reaches **1 GB** by default; raise it with the `MEDIA_STORAGE_LIMIT_GB` secret when you need more. Fanout also deletes Media once it's published.
 
 ### Or from a terminal
 
@@ -94,7 +96,7 @@ Deploy as often as you like. Later deploys reuse the D1 database, the R2 bucket,
 ### If a deploy fails
 
 - **Uploads stay off although R2 is enabled**: the deploy command has no `--env r2`. Set it as in the table above, then run a new build.
-- **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded. `npm run deploy` (the build's deploy command) reuses the namespace by itself and deploys again. If the build uses `npx wrangler deploy` instead, set its deploy command to `npm run deploy` (**Settings › Builds**), or delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), then retry. Don't put its ID into `wrangler.jsonc`.
+- **`The KV Namespace "fanout-oauth-kv" already exists`**: a first deploy failed after creating the namespace but before the Worker was uploaded, so the retry can't tell the namespace is its own. Delete `fanout-oauth-kv` under **Storage & Databases › KV** (it's empty, because the Worker never ran), or run `npx wrangler kv namespace delete --namespace-id <its id>`, then retry. Don't put its ID into `wrangler.jsonc`. After one successful deploy this can't happen again.
 
 Updates: pull the latest code and deploy again. The database upgrades itself on the first request.
 
@@ -162,10 +164,11 @@ Fanout was built by Claude Code (Opus 5.5). A human asked questions, made decisi
 
 | Release | What it added | Automation | Claude active time | Wall time | Human messages | Claude tokens (output / cache reads) | Claude cost |
 |---|---|---|---|---|---|---|---|
-| [v0.1.0](docs/how-it-was-built.md) | The whole app: 8 networks, dashboard, scheduler, MCP server | Spec, 25 tickets, code and review all by Claude; 14 tickets in a row with no human message | about 6 h | 17.5 h | about 10 that made a decision | 1.2 M / 200.4 M | $91.03 |
+| [v0.1.0](docs/how-v1.0-was-built.md) | The whole app: 8 networks, dashboard, scheduler, MCP server | Spec, 25 tickets, code and review all by Claude; 14 tickets in a row with no human message | about 6 h | 17.5 h | about 10 that made a decision | 1.2 M / 200.4 M | $91.03 |
 | [v1.1](docs/how-v1.1-was-built.md) | Security hardening: Activity log, configuration checks | Security scan, 2 specs, 7 tickets by up to 3 parallel agents, two-axis review | 41 min (plus 69 min of subagents in parallel) | 1 h 20 min | 15 | 311 k / 43.9 M | $18.56 |
 | [v2.0](docs/how-v2.0-was-built.md) | First real deployment, Company Pages, 1 GB Media limit | Every bug found in real use was diagnosed, fixed, tested and merged by Claude; the human did the console work | about 2 h 40 min (plus 18 min of subagents) | about 7.5 h | 52, mostly questions and pasted errors | 195 k / 40 M | about $15–18 (estimated from tokens) |
-| **Total** | 10 networks, 431 automated tests | No code written by a human | **about 9.5 h** | **about 26 h** | **about 77** | **about 1.7 M / 284 M** | **about $125–128** |
+| [v3.0](docs/how-v3.0-was-built.md) | Provider → Connector, YouTube removed, Deploy button without R2 or email | Rename, removal, deploy fixes and docs by Claude; the human chose the names and the deploy design and ran the real deploys | 25 min (API time) | 3 h 26 min | about 40 | 161 k / 48.8 M | $16.05 |
+| **Total** | 9 networks, 419 automated tests | No code written by a human | **about 10 h** | **about 29.5 h** | **about 117** | **about 1.9 M / 333 M** | **about $141–144** |
 
 ## License
 
