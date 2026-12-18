@@ -23,7 +23,7 @@ function RequiredSecretsCard({ needsAllowedEmails, needsEncryptionKey }: { needs
     <Card>
       <h2 className="font-display text-xl font-bold">Step 1 · Who may sign in, and the encryption key</h2>
       <p className="text-[15px] leading-relaxed">
-        In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add these as secrets (type <b>Secret</b>):
+        In the Cloudflare dashboard, under <b>{CLOUDFLARE_SECRETS_PATH}</b>, add these. Choose type <b>Secret</b> for <Code>ENCRYPTION_KEY</Code>; <Code>ALLOWED_EMAILS</Code> can be <b>Text</b>:
       </p>
       <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
         {needsAllowedEmails ? (
@@ -90,9 +90,6 @@ export function SetupPage({ setup }: { setup: SetupState }) {
                 </li>
               ))}
             </ul>
-            <p className="text-muted text-sm leading-relaxed">
-              You can also run <Code>npm run setup</Code> again. <Code>ALLOWED_EMAILS</Code> lists who may sign in, separated by commas.
-            </p>
           </Card>
         ) : null}
 
