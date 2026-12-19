@@ -14,7 +14,7 @@ Since v2.0: 148 files changed, 1,608 lines added and 2,440 removed. Tests went f
 
 ## What was tested for real
 
-The pull-request builds passed on Cloudflare Workers Builds. Deploying with the Deploy button on an account without R2 is what led to #15: the button's setup page stopped with "Please enable R2". Running Fanout without R2, and the `--env` deploys, are covered by automated tests and dry-run deploys, but not yet by a real deployment.
+The pull-request builds passed on Cloudflare Workers Builds. Deploying with the Deploy button on an account without R2 is what led to #15: the button's setup page stopped with "Please enable R2". Notification emails were set up and validated on a real deployment with `--env r2andemail`. Running Fanout without R2 is covered by automated tests and dry-run deploys, but not yet by a real deployment.
 
 ## What took the time
 
@@ -41,7 +41,6 @@ API time was 25 min 6 s, over 3 h 26 min of wall time. 99% of input tokens came 
 
 ## What isn't done
 
-- **A real deploy without R2, and a real `--env r2andemail` deploy.**
+- **A real deploy without R2.**
 - **Real posts to X, Bluesky, Threads, Instagram and TikTok.**
-- **Notification emails**, which need a domain on Cloudflare.
 - **Deleting a Post removes it from Fanout only.** It stays on the networks where it was posted.

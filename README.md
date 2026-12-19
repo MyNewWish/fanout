@@ -45,7 +45,7 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 | Media upload, and deleting Media once it's published | Tested |
 | Token expiry warnings | Tested |
 | MCP server with Claude as the AI assistant | Tested |
-| Notification emails | Not tested |
+| Notification emails (deployed with `--env r2andemail`) | Tested |
 
 ## Deploy
 
