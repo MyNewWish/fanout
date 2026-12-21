@@ -2,8 +2,8 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Shared by Meta's Connectors (Threads, Instagram, Facebook Pages): Graph calls, error mapping, and the
- * container flow. Containers make never-post-twice checkable: a container reports PUBLISHED once a
+ * Shared by Meta's Connectors (Threads, Instagram, Facebook Pages): Graph calls, error mapping, the Facebook
+ * login's Page list, and the container flow. Containers make never-post-twice checkable: a container reports PUBLISHED once a
  * publish landed, so a publish whose answer was lost is confirmed by asking, never by sending again.
  */
 import type { JsonObject } from "../../../shared/domain";
@@ -193,3 +193,29 @@ export const ALLOWANCE_REREAD_MS = 3_600_000;
  * https://developers.facebook.com/docs/graph-api/changelog/versions
  */
 export const GRAPH_VERSION = "v26.0";
+
+/** What the Facebook login hands back: its code, and the Meta app that asked. */
+export interface FacebookLoginInput {
+  app: Record<string, string | undefined>;
+  redirectUri: string;
+  code: string;
+  fetch: Fetch;
+}
+
+/**
+ * Swaps a Facebook login code for a long-lived user login, then lists the Pages it manages with `fields`.
+ * Page logins made from a long-lived user login don't expire.
+ */
+export async function listFacebookPages({ app, redirectUri, code, fetch }: FacebookLoginInput, fields: string): Promise<JsonObject[]> {
+  if (!app.appId || !app.appSecret) throw new ConnectorError("Add your Meta App ID and secret first.");
+  const api = `https://graph.facebook.com/${GRAPH_VERSION}`;
+  const query = (params: Record<string, string>) => `${api}/oauth/access_token?${new URLSearchParams({ client_id: app.appId!, client_secret: app.appSecret!, ...params })}`;
+  const short = await fetch(query({ redirect_uri: redirectUri, code }));
+  const shortData = (await short.json().catch(() => ({}))) as JsonObject;
+  if (!short.ok || typeof shortData.access_token !== "string") throw toGraphError(short.status, shortData, short, "Facebook sign-in failed");
+  const long = await fetch(query({ grant_type: "fb_exchange_token", fb_exchange_token: shortData.access_token }));
+  const longData = (await long.json().catch(() => ({}))) as JsonObject;
+  const userToken = long.ok && typeof longData.access_token === "string" ? longData.access_token : shortData.access_token;
+  const pages = await callGraph(fetch, `${api}/me/accounts?fields=${fields}&limit=100`, userToken, "Facebook Page list");
+  return (Array.isArray(pages.data) ? pages.data : []) as JsonObject[];
+}

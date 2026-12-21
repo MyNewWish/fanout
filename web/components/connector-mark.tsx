@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /** The short letter mark the design uses for each Connector. */
-const MARKS: Record<string, string> = { bluesky: "Bs", x: "X", linkedin: "in", threads: "Th", instagram: "Ig", facebook: "f", tiktok: "Tt" };
+const MARKS: Record<string, string> = { bluesky: "Bs", x: "X", linkedin: "in", threads: "Th", instagram: "Ig", instagram_facebook: "Ig", facebook: "f", tiktok: "Tt" };
 
 /** A Connector's letter mark in a soft square. */
 export function ConnectorMark({ connectorId, name, size = 40 }: { connectorId: string; name: string; size?: number }) {

@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram、Facebook（主页和商务主页）和 TikTok 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
+一个自托管的社交媒体定时发布工具，运行在你自己的 Cloudflare 账号上，免费套餐即可。一篇帖子写一次，就能发到 Bluesky、X、LinkedIn（个人主页和公司主页）、Threads、Instagram（通过 Instagram 登录或 Facebook Business）、Facebook（主页和商务主页）和 TikTok 上的多个账号。可以在管理后台操作，也可以让 AI 助手通过 MCP 操作。
 
 [Postiz](https://postiz.com) 和 [TryPost](https://trypost.it) 的轻量替代品：不需要服务器、Docker，也不需要自己运维数据库。
 
@@ -77,10 +77,10 @@ Instagram 和 TikTok 每篇帖子都需要文件，所以需要上传功能。�
 
 ## 已测试的内容
 
-"已测试"指从已部署的 Fanout 向真实账号发布过。其余部分都通过了自动化测试（共 419 个，针对每个平台的模拟实现），但还没有真实试用过。
+"已测试"指从已部署的 Fanout 向真实账号发布过。其余部分都通过了自动化测试（共 438 个，针对每个平台的模拟实现），但还没有真实试用过。
 
 - **已测试：** Facebook 主页、Facebook 商务主页、LinkedIn（个人）、LinkedIn 公司主页；部署按钮、Google 登录、媒体上传和清理、登录过期提醒、配合 Claude 使用的 MCP 服务器、通知邮件。
-- **未测试：** X（每条帖子都收费）、Bluesky、Threads、Instagram、TikTok。
+- **未测试：** X（每条帖子都收费）、Bluesky、Threads、Instagram、Instagram (Facebook Business)、TikTok。
 
 ## 开发
 
