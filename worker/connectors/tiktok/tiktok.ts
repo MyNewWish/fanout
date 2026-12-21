@@ -85,8 +85,9 @@ function toConnectorError(response: Response, data: JsonObject, what: string): C
   if (code === "unaudited_client_can_only_post_to_private_accounts") {
     return new ConnectorError("Until your TikTok app passes TikTok's audit, it can only post with “Only me”. Choose that, or submit the app for audit.");
   }
-  if (code === "access_token_invalid" || code === "access_token_expired" || response.status === 401) return new ConnectorError("TikTok refused the login. Reconnect the account.", { needsReconnect: true });
+  // Before the 401 check: TikTok answers a missing permission with 401 too.
   if (code === "scope_not_authorized" || code === "scope_permission_missed") return new ConnectorError("TikTok is missing a permission. Reconnect the account and approve every one.", { needsReconnect: true });
+  if (code === "access_token_invalid" || code === "access_token_expired" || response.status === 401) return new ConnectorError("TikTok refused the login. Reconnect the account.", { needsReconnect: true });
   if (code === "spam_risk_too_many_posts") return new ConnectorError("TikTok's daily posting limit for this account is reached. Try again tomorrow.", { isRetryable: true, retryAfterMs: 12 * 3_600_000 });
   if (code === "rate_limit_exceeded" || response.status === 429 || response.status >= 500) {
     return new ConnectorError(`${what}: ${detail}`, { isRetryable: true, retryAfterMs: readRetryAfterMs(response) });
@@ -296,13 +297,15 @@ export const tiktokConnector = defineConnector({
     },
     async exchangeCode({ app, redirectUri, code, codeVerifier, fetch }) {
       const tokens = await requestTokens(fetch, app, { code, grant_type: "authorization_code", redirect_uri: redirectUri, code_verifier: codeVerifier ?? "" }, "TikTok sign-in failed", null);
-      const data = await callTikTok(fetch, tokens.accessToken, "/user/info/?fields=open_id,avatar_url,display_name,username", undefined, "TikTok profile lookup");
+      // Only user.info.basic fields: username needs user.info.profile, which Fanout doesn't ask for, and asking for it fails the connect.
+      // https://developers.tiktok.com/bulletin/user-info-scope-migration
+      const data = await callTikTok(fetch, tokens.accessToken, "/user/info/?fields=open_id,avatar_url,display_name", undefined, "TikTok profile lookup");
       const user = (data.user ?? {}) as JsonObject;
       if (typeof user.open_id !== "string") throw new ConnectorError("TikTok didn't say which account signed in. Try again.", { isRetryable: true });
       return [
         {
           platformUserId: user.open_id,
-          username: typeof user.username === "string" ? user.username : null,
+          username: null,
           displayName: typeof user.display_name === "string" ? user.display_name : null,
           avatarUrl: typeof user.avatar_url === "string" ? user.avatar_url : null,
           tokens,
