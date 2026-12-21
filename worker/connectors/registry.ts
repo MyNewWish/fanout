@@ -8,6 +8,7 @@ import { blueskyConnector } from "./bluesky/bluesky";
 import { facebookConnector } from "./facebook/facebook";
 import { facebookBusinessConnector } from "./facebook/facebook-business";
 import { instagramConnector } from "./instagram/instagram";
+import { instagramFacebookConnector } from "./instagram/instagram-facebook";
 import { linkedinConnector } from "./linkedin/linkedin";
 import { linkedinPagesConnector } from "./linkedin/linkedin-pages";
 import { threadsConnector } from "./threads/threads";
@@ -15,7 +16,7 @@ import { tiktokConnector } from "./tiktok/tiktok";
 import { xConnector } from "./x/x";
 
 /** Every Connector, in the order the dashboard shows them. */
-export const CONNECTORS: readonly AnyConnector[] = [blueskyConnector as unknown as AnyConnector, xConnector as unknown as AnyConnector, linkedinConnector as unknown as AnyConnector, linkedinPagesConnector as unknown as AnyConnector, threadsConnector as unknown as AnyConnector, instagramConnector as unknown as AnyConnector, facebookConnector as unknown as AnyConnector, facebookBusinessConnector as unknown as AnyConnector, tiktokConnector as unknown as AnyConnector];
+export const CONNECTORS: readonly AnyConnector[] = [blueskyConnector as unknown as AnyConnector, xConnector as unknown as AnyConnector, linkedinConnector as unknown as AnyConnector, linkedinPagesConnector as unknown as AnyConnector, threadsConnector as unknown as AnyConnector, instagramConnector as unknown as AnyConnector, instagramFacebookConnector as unknown as AnyConnector, facebookConnector as unknown as AnyConnector, facebookBusinessConnector as unknown as AnyConnector, tiktokConnector as unknown as AnyConnector];
 
 /** The Connector with this id, or null. */
 export function findConnector(id: ConnectorId): AnyConnector | null {
