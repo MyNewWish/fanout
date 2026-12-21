@@ -79,8 +79,8 @@ Instagram 和 TikTok 每篇帖子都需要文件，所以需要上传功能。�
 
 "已测试"指从已部署的 Fanout 向真实账号发布过。其余部分都通过了自动化测试（共 441 个，针对每个平台的模拟实现），但还没有真实试用过。
 
-- **已测试：** Facebook 主页、Facebook 商务主页、LinkedIn（个人）、LinkedIn 公司主页、Threads、Instagram (Facebook Business)；部署按钮、Google 登录、媒体上传和清理、登录过期提醒、配合 Claude 使用的 MCP 服务器、通知邮件。
-- **未测试：** X（每条帖子都收费）、Bluesky、Instagram（Instagram 登录）、TikTok。
+- **已测试：** Facebook 主页、Facebook 商务主页、LinkedIn（个人）、LinkedIn 公司主页、Threads、Instagram (Facebook Business)、Bluesky；部署按钮、Google 登录、媒体上传和清理、登录过期提醒、配合 Claude 使用的 MCP 服务器、通知邮件。
+- **未测试：** X（连接已测试；因为每条帖子都收费，还没有试过发帖）、Instagram（Instagram 登录）、TikTok。
 
 ## 开发
 

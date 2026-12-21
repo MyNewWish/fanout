@@ -79,8 +79,8 @@ All settings go under **Workers & Pages › fanout › Settings › Variables an
 
 "Tested" means posted from a deployed Fanout to a real account. Everything else passes the automated tests (441, against fake versions of each network) but hasn't been tried for real.
 
-- **Tested:** Facebook Pages, Facebook Business Pages, LinkedIn (personal), LinkedIn Pages, Threads, Instagram (Facebook Business); the Deploy button, sign-in with Google, Media upload and cleanup, login expiry warnings, the MCP server with Claude, Notification emails.
-- **Not tested:** X (it charges for every post), Bluesky, Instagram (Instagram login), TikTok.
+- **Tested:** Facebook Pages, Facebook Business Pages, LinkedIn (personal), LinkedIn Pages, Threads, Instagram (Facebook Business), Bluesky; the Deploy button, sign-in with Google, Media upload and cleanup, login expiry warnings, the MCP server with Claude, Notification emails.
+- **Not tested:** X (connecting works; posting hasn't been tried, because X charges for every post), Instagram (Instagram login), TikTok.
 
 ## Develop
 
