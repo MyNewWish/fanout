@@ -30,7 +30,11 @@ https://<your-fanout>/oauth/linkedin_pages/callback
 
 ### 4. Copy the keys
 
-On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret** into the form below. Then connect: you sign in as yourself, and every Page you administer becomes an Account.
+On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret** into the form below.
+
+### 5. Type your Page IDs
+
+Open your Company Page as an admin: the number in the address, as in linkedin.com/company/**12345678**/admin, is its Page ID. Type it into **Page IDs** below, separating several with commas. Fanout then asks LinkedIn only for **w_organization_social**, to post. Leave **Page IDs** empty to have Fanout find every Page you administer instead: it then also asks for **rw_organization_admin**, which your app's **Auth** tab must list. Then connect: you sign in as yourself, and each Page becomes an Account.
 
 ## Connector App fields
 
@@ -38,6 +42,7 @@ On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret
 | --- | --- |
 | Client ID | On the app's Auth tab. |
 | Primary Client Secret | Secret: stored encrypted, never shown again. On the app's Auth tab. |
+| Page IDs | Optional. The number in your Page's admin address, linkedin.com/company/12345678/admin; separate several with commas. Leave empty to have Fanout find your Pages, which needs rw_organization_admin. |
 
 ## Limits
 
@@ -48,7 +53,8 @@ On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret
 
 ## Good to know
 
-- Only Pages where you are an administrator or content administrator are connected.
+- Only Pages where you are an administrator or content administrator can be posted to. With Page IDs typed in, Fanout can't check that when you connect: a wrong ID shows up as a failed Delivery.
+- Without rw_organization_admin, LinkedIn may not tell Fanout a Page's name and logo; the Account is then named after its Page ID.
 - Community Management apps usually get a refresh token, so logins renew themselves. If yours doesn't, Fanout warns you a week before the 60-day login ends.
 
 [LinkedIn Pages API documentation](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview)
