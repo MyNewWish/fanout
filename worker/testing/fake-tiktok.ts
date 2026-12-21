@@ -60,7 +60,14 @@ export function createFakeTikTok(): FakeTikTok {
       }
       return Response.json({ open_id: TIKTOK_OPEN_ID, access_token: "act.tt", expires_in: 86_400, refresh_token: "rft.tt", refresh_expires_in: 31_536_000, scope: "user.info.basic,video.publish,video.upload", token_type: "Bearer" });
     },
-    [`GET ${TIKTOK_API}/user/info/`]: () => ok({ user: { open_id: TIKTOK_OPEN_ID, display_name: "Rye & Co", username: "ryeandco", avatar_url: "https://p16.tiktokcdn.com/a.jpg" } }),
+    // Like TikTok since its user-info scope change: username and the other profile fields need user.info.profile, which Fanout doesn't ask for.
+    [`GET ${TIKTOK_API}/user/info/`]: (request) => {
+      const fields = new URL(request.url).searchParams.get("fields")?.split(",") ?? [];
+      if (fields.some((field) => ["username", "bio_description", "profile_deep_link", "is_verified"].includes(field))) {
+        return Response.json({ data: {}, error: { code: "scope_not_authorized", message: "The user did not authorize the scope required for completing this request.", log_id: "1" } }, { status: 401 });
+      }
+      return ok({ user: { open_id: TIKTOK_OPEN_ID, display_name: "Rye & Co", avatar_url: "https://p16.tiktokcdn.com/a.jpg" } });
+    },
     [`POST ${TIKTOK_API}/post/publish/creator_info/query/`]: () => ok({ creator_nickname: "Rye & Co", creator_username: "ryeandco", ...fake.creator }),
     [TIKTOK_INIT]: async (request) => {
       const body = (await request.json()) as { post_info: Record<string, unknown>; source_info: { video_size: number } };

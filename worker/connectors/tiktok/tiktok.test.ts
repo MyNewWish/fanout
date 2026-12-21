@@ -70,6 +70,18 @@ describe("TikTok specifics", () => {
     throw new Error("Still waiting");
   }
 
+  it("says a permission is missing, not that the login is dead, when TikTok answers scope_not_authorized with 401", async () => {
+    const { network } = createContext();
+    network.on(`GET https://open.tiktokapis.com/v2/user/info/`, () =>
+      Response.json({ data: {}, error: { code: "scope_not_authorized", message: "The user did not authorize the scope required for completing this request." } }, { status: 401 }),
+    );
+    if (tiktokConnector.connect.kind !== "oauth") throw new Error("expected an OAuth Connector");
+
+    const connecting = tiktokConnector.connect.exchangeCode({ app, redirectUri: "https://f.example/oauth/tiktok/callback", code: "c", codeVerifier: "v", params: new URLSearchParams({ code: "c" }), fetch: network.fetch });
+
+    await expect(connecting).rejects.toThrow("TikTok is missing a permission. Reconnect the account and approve every one.");
+  });
+
   it("cuts videos the way TikTok counts chunks", () => {
     expect(planChunks(15 * MB)).toEqual({ chunkBytes: 15 * MB, chunkCount: 1 });
     expect(planChunks(35 * MB)).toEqual({ chunkBytes: 10 * MB, chunkCount: 3 });
