@@ -2,7 +2,7 @@
 
 # Set up Instagram
 
-Posts to a professional (Business or Creator) account through your own Meta app; free. About 15 minutes.
+For older Meta apps that still offer API setup with Instagram login: posts to a professional (Business or Creator) account; free. Newer apps use Instagram (Facebook Business). About 15 minutes.
 
 In your Fanout, open **Connectors**, then **Instagram**: the wizard shows these steps with your own URLs filled in.
 
@@ -53,6 +53,7 @@ On the same API setup page, copy the **Instagram app ID** and **Instagram app se
 
 ## Good to know
 
+- Only older Meta apps offer API setup with Instagram login. If your app offers only API setup with Unified login, use the Instagram (Facebook Business) Connector instead: this one can't sign in with it.
 - An app in Development mode only posts for its testers. That's fine for your own accounts.
 
 [Instagram API documentation](https://developers.facebook.com/docs/instagram-platform)
