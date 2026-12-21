@@ -9,7 +9,7 @@
  */
 import type { JsonObject } from "../../../shared/domain";
 import { defineConnector, ConnectorError } from "../../connector";
-import { callGraph, GRAPH_VERSION, readGraphId, toGraphError } from "../meta/graph";
+import { GRAPH_VERSION, listFacebookPages, readGraphId } from "../meta/graph";
 import { createInstagramPosting } from "./instagram-posting";
 
 const API = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -19,7 +19,8 @@ const PAGE_FIELDS = "id,name,access_token,instagram_business_account{id,username
 const NO_ACCOUNTS_MESSAGE =
   "Facebook found no Page with a linked Instagram professional account. Make sure your Instagram account is a Business or Creator account linked to a Facebook Page, and that you chose that Page (and its Business portfolio) in the login dialog.";
 
-const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
+/** The value if it is a non-empty string, else null. */
+const readText = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
 /** The Instagram (Facebook Business) Connector. */
 export const instagramFacebookConnector = defineConnector({
@@ -27,7 +28,7 @@ export const instagramFacebookConnector = defineConnector({
   name: "Instagram (Facebook Business)",
   icon: "instagram",
   guide: {
-    summary: "For newer Meta apps (API setup with Unified login): posts to an Instagram professional account linked to a Facebook Page, through your own Meta app; free.",
+    summary: "For newer Meta apps (API setup with Unified login): posts to an Instagram professional account linked to a Facebook Page, in your Business portfolio if the Page is in one; free.",
     portalUrl: "https://developers.facebook.com/apps",
     docsUrl: "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login",
     estimatedMinutes: 20,
@@ -88,30 +89,20 @@ export const instagramFacebookConnector = defineConnector({
       url.search = new URLSearchParams({ client_id: app.appId ?? "", redirect_uri: redirectUri, ...permissions, response_type: "code", state }).toString();
       return url.toString();
     },
-    async exchangeCode({ app, redirectUri, code, fetch }) {
-      if (!app.appId || !app.appSecret) throw new ConnectorError("Add your Meta App ID and secret first.");
-      const query = (params: Record<string, string>) => `${API}/oauth/access_token?${new URLSearchParams({ client_id: app.appId!, client_secret: app.appSecret!, ...params })}`;
-      const short = await fetch(query({ redirect_uri: redirectUri, code }));
-      const shortData = (await short.json().catch(() => ({}))) as JsonObject;
-      if (!short.ok || typeof shortData.access_token !== "string") throw toGraphError(short.status, shortData, short, "Facebook sign-in failed");
-      const long = await fetch(query({ grant_type: "fb_exchange_token", fb_exchange_token: shortData.access_token }));
-      const longData = (await long.json().catch(() => ({}))) as JsonObject;
-      // Page logins made from a long-lived user login don't expire.
-      const userToken = long.ok && typeof longData.access_token === "string" ? longData.access_token : shortData.access_token;
-      const pages = await callGraph(fetch, `${API}/me/accounts?fields=${PAGE_FIELDS}&limit=100`, userToken, "Facebook Page list");
-      const list = (Array.isArray(pages.data) ? pages.data : []) as JsonObject[];
+    async exchangeCode(input) {
+      const list = await listFacebookPages(input, PAGE_FIELDS);
       const connected = list.flatMap((page) => {
         const instagram = (page.instagram_business_account ?? null) as JsonObject | null;
         const instagramId = instagram ? readGraphId(instagram) : null;
         const pageId = readGraphId(page);
         if (!instagram || !instagramId || !pageId || typeof page.access_token !== "string") return [];
-        const username = text(instagram.username);
+        const username = readText(instagram.username);
         return [
           {
             platformUserId: instagramId,
             username,
-            displayName: text(instagram.name) ?? username,
-            avatarUrl: text(instagram.profile_picture_url),
+            displayName: readText(instagram.name) ?? username,
+            avatarUrl: readText(instagram.profile_picture_url),
             tokens: { accessToken: page.access_token, refreshToken: null, expiresAt: null, refreshExpiresAt: null, secret: null },
             meta: { pageId },
           },

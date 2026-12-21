@@ -8,9 +8,13 @@
 import { GRAPH_VERSION } from "../connectors/meta/graph";
 import { createFakeContainerApi, type FakeContainerApi } from "./fake-meta";
 
+/** The Graph API the fake answers. */
 export const INSTAGRAM_FACEBOOK_API = `https://graph.facebook.com/${GRAPH_VERSION}`;
+/** The request that publishes a post. */
 export const INSTAGRAM_FACEBOOK_PUBLISH = `POST ${INSTAGRAM_FACEBOOK_API}/*/media_publish`;
+/** The Instagram account linked to the Bakery Page. */
 export const BAKERY_INSTAGRAM_ID = "17841400000000011";
+/** The Instagram account linked to the Café Page. */
 export const CAFE_INSTAGRAM_ID = "17841400000000012";
 
 /** The fake; `pages` is what /me/accounts lists, so a test can leave out the linked accounts. */
@@ -30,6 +34,7 @@ const PAGES = [
   { id: "104000000000003", name: "Rye & Co Recipes", access_token: "fb-page-recipes" },
 ];
 
+/** Creates the fake with its three Pages. */
 export function createFakeInstagramFacebook(): FakeInstagramFacebook {
   const container = createFakeContainerApi({
     api: INSTAGRAM_FACEBOOK_API,

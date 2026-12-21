@@ -2,7 +2,7 @@
 
 # Set up Instagram (Facebook Business)
 
-For newer Meta apps (API setup with Unified login): posts to an Instagram professional account linked to a Facebook Page, through your own Meta app; free. About 20 minutes.
+For newer Meta apps (API setup with Unified login): posts to an Instagram professional account linked to a Facebook Page, in your Business portfolio if the Page is in one; free. About 20 minutes.
 
 In your Fanout, open **Connectors**, then **Instagram (Facebook Business)**: the wizard shows these steps with your own URLs filled in.
 

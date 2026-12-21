@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { JsonObject, ConnectorId } from "../../../shared/domain";
 import type { SetupGuide } from "../../../shared/connector-data";
 import { defineConnector, ConnectorError, type StepContext, type StepResult } from "../../connector";
-import { callGraph, GRAPH_VERSION, readGraphId, sendGraph, toGraphError } from "../meta/graph";
+import { callGraph, GRAPH_VERSION, listFacebookPages, readGraphId, sendGraph, toGraphError } from "../meta/graph";
 
 const API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const VIDEO_API = `https://graph-video.facebook.com/${GRAPH_VERSION}`;
@@ -94,21 +94,10 @@ export function createFacebookPageConnector(setup: FacebookPageSetup) {
         url.search = new URLSearchParams({ client_id: app.appId ?? "", redirect_uri: redirectUri, scope: setup.scopes.join(","), response_type: "code", state }).toString();
         return url.toString();
       },
-      async exchangeCode({ app, redirectUri, code, fetch }) {
-        if (!app.appId || !app.appSecret) throw new ConnectorError("Add your Facebook App ID and secret first.");
-        const query = (params: Record<string, string>) => `${API}/oauth/access_token?${new URLSearchParams({ client_id: app.appId!, client_secret: app.appSecret!, ...params })}`;
-        const short = await fetch(query({ redirect_uri: redirectUri, code }));
-        const shortData = (await short.json().catch(() => ({}))) as JsonObject;
-        if (!short.ok || typeof shortData.access_token !== "string") throw toGraphError(short.status, shortData, short, "Facebook sign-in failed");
-        const long = await fetch(query({ grant_type: "fb_exchange_token", fb_exchange_token: shortData.access_token }));
-        const longData = (await long.json().catch(() => ({}))) as JsonObject;
-        // Page logins made from a long-lived user login don't expire.
-        const userToken = long.ok && typeof longData.access_token === "string" ? longData.access_token : shortData.access_token;
+      async exchangeCode(input) {
         // `business` needs business_management, so only the Business Connector asks for it.
         // https://developers.facebook.com/docs/graph-api/reference/page/
-        const fields = `id,name,access_token,picture.type(large){url}${setup.needsBusinessPortfolio ? ",business" : ""}`;
-        const pages = await callGraph(fetch, `${API}/me/accounts?fields=${fields}&limit=100`, userToken, "Facebook Page list");
-        const list = (Array.isArray(pages.data) ? pages.data : []) as JsonObject[];
+        const list = await listFacebookPages(input, `id,name,access_token,picture.type(large){url}${setup.needsBusinessPortfolio ? ",business" : ""}`);
         const connected = list.flatMap((page) => {
           const id = readGraphId(page);
           if (!id || typeof page.access_token !== "string") return [];
