@@ -83,7 +83,10 @@ function toConnectorError(response: Response, data: JsonObject, what: string): C
   const code = typeof error.code === "string" ? error.code : "";
   const detail = typeof error.message === "string" && error.message ? error.message : `TikTok answered ${response.status}`;
   if (code === "unaudited_client_can_only_post_to_private_accounts") {
-    return new ConnectorError("Until your TikTok app passes TikTok's audit, it can only post with “Only me”. Choose that, or submit the app for audit.");
+    // The account itself must be private: choosing "Only me" for the post isn't enough.
+    return new ConnectorError(
+      "Until your TikTok app passes TikTok's audit, it can only post to a private TikTok account. In the TikTok app, turn on Private account under Settings and privacy › Privacy, then retry; or submit the app for audit.",
+    );
   }
   // Before the 401 check: TikTok answers a missing permission with 401 too.
   if (code === "scope_not_authorized" || code === "scope_permission_missed") return new ConnectorError("TikTok is missing a permission. Reconnect the account and approve every one.", { needsReconnect: true });
@@ -269,7 +272,7 @@ export const tiktokConnector = defineConnector({
       },
     ],
     testModeNotes: [
-      "Until TikTok audits your app, videos are visible only to their creator (“Only me”), whatever you choose. Audit takes a few days to weeks.",
+      "Until TikTok audits your app, it can only post to a private TikTok account: turn on **Private account** under **Settings and privacy › Privacy** in the TikTok app. Videos are then visible only to their creator (“Only me”), whatever you choose. Audit takes a few days to weeks.",
       "TikTok photo posts aren't supported: TikTok only fetches photos from a domain you've verified with it.",
     ],
   },

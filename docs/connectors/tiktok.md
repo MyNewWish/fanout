@@ -49,7 +49,7 @@ On the app's page, copy the **Client key** and **Client secret** into the form b
 
 ## Good to know
 
-- Until TikTok audits your app, videos are visible only to their creator (“Only me”), whatever you choose. Audit takes a few days to weeks.
+- Until TikTok audits your app, it can only post to a private TikTok account: turn on **Private account** under **Settings and privacy › Privacy** in the TikTok app. Videos are then visible only to their creator (“Only me”), whatever you choose. Audit takes a few days to weeks.
 - TikTok photo posts aren't supported: TikTok only fetches photos from a domain you've verified with it.
 
 [TikTok API documentation](https://developers.tiktok.com/doc/content-posting-api-get-started)
