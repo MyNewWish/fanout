@@ -32,6 +32,7 @@ Under **App settings › Basic**, copy the **App ID** and **App secret** into th
 | --- | --- |
 | App ID | The Meta app ID, under App settings › Basic; not the Instagram app ID. |
 | App secret | Secret: stored encrypted, never shown again. |
+| Login configuration ID | Optional. From API setup with Unified login. Empty: Fanout asks for the permissions itself. |
 
 ## Limits
 

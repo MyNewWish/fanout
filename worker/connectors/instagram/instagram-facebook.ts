@@ -51,6 +51,13 @@ export const instagramFacebookConnector = defineConnector({
   appFields: [
     { key: "appId", label: "App ID", help: "The Meta app ID, under App settings › Basic; not the Instagram app ID.", pattern: "^[0-9]{6,}$" },
     { key: "appSecret", label: "App secret", isSecret: true },
+    {
+      key: "configId",
+      label: "Login configuration ID",
+      isOptional: true,
+      help: "From API setup with Unified login. Empty: Fanout asks for the permissions itself.",
+      pattern: "^[0-9]{6,}$",
+    },
   ],
   connect: {
     kind: "oauth",
@@ -58,7 +65,9 @@ export const instagramFacebookConnector = defineConnector({
     pkce: "none",
     buildAuthorizeUrl({ app, redirectUri, state }) {
       const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
-      url.search = new URLSearchParams({ client_id: app.appId ?? "", redirect_uri: redirectUri, scope: SCOPES.join(","), response_type: "code", state }).toString();
+      // A login configuration sets the permissions itself, and Facebook Login for Business refuses a competing scope.
+      const permissions: Record<string, string> = app.configId ? { config_id: app.configId } : { scope: SCOPES.join(",") };
+      url.search = new URLSearchParams({ client_id: app.appId ?? "", redirect_uri: redirectUri, ...permissions, response_type: "code", state }).toString();
       return url.toString();
     },
     async exchangeCode({ app, redirectUri, code, fetch }) {

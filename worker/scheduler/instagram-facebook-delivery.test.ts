@@ -36,6 +36,17 @@ it("signs in through Facebook's login dialog with the Meta app ID and exactly th
   expect(url.searchParams.has("config_id")).toBe(false);
 });
 
+it("signs in with the Unified login configuration instead of a permission list when its ID is filled in", async () => {
+  await world.call("PUT", "/api/connectors/instagram_facebook/app", { values: { appId: "2372435293559272", appSecret: "meta-secret", configId: "1718178126701318" } });
+  const { body } = await world.call<{ redirectUrl: string }>("POST", "/api/connectors/instagram_facebook/connect", {});
+
+  const url = new URL(body.redirectUrl);
+
+  expect(url.searchParams.get("config_id")).toBe("1718178126701318");
+  expect(url.searchParams.has("scope")).toBe(false);
+  expect(url.searchParams.get("response_type")).toBe("code");
+});
+
 it("connects the Instagram account of every Page that has one, and posts a photo through graph.facebook.com", async () => {
   await connect();
   const accounts = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body;
