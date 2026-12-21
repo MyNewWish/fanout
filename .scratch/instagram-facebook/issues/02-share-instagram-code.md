@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] The shared module holds:
+- [x] The shared module holds:
   - the content rules (2,200 graphemes, needs media, up to 20 files, JPEG images up to 8 MB, videos up to 15 minutes, mixed media allowed);
   - the Reel cover option;
   - post planning (photo, Reel, carousel);
@@ -14,6 +14,6 @@
   - the daily posting limit and its source;
   - the publishing-limit read;
   - the container publish, with its status field and permalink lookup
-- [ ] The Graph API base (`graph.instagram.com` or `graph.facebook.com`) is the only setting the publish and limit-read parts take
-- [ ] The Instagram Connector is built on the shared module and behaves exactly as before: its Connector contract suite and the Instagram Worker-boundary tests pass without changes
-- [ ] `npm run check` passes
+- [x] The Graph API base (`graph.instagram.com` or `graph.facebook.com`) is the only setting the publish and limit-read parts take
+- [x] The Instagram Connector is built on the shared module and behaves exactly as before: its Connector contract suite and the Instagram Worker-boundary tests pass without changes
+- [x] `npm run check` passes

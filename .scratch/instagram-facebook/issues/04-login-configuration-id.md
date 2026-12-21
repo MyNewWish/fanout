@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] A new optional Connector App field, "Login configuration ID": digits only, with help text saying it comes from **API setup with Unified login** and that leaving it empty makes Fanout ask for the permissions itself
-- [ ] With the field filled in, the connect redirect sends `config_id` and no `scope`
-- [ ] With the field empty, the redirect is the same as in ticket 03 (the five scopes, no `config_id`)
-- [ ] Worker-boundary test covers both cases
-- [ ] `npm run check` passes
+- [x] A new optional Connector App field, "Login configuration ID": digits only, with help text saying it comes from **API setup with Unified login** and that leaving it empty makes Fanout ask for the permissions itself
+- [x] With the field filled in, the connect redirect sends `config_id` and no `scope`
+- [x] With the field empty, the redirect is the same as in ticket 03 (the five scopes, no `config_id`)
+- [x] Worker-boundary test covers both cases
+- [x] `npm run check` passes

@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Instagram Connector's guide summary says it needs a Meta app that still offers **API setup with Instagram login**, which only older apps have
-- [ ] A guide note tells users whose app offers only **API setup with Unified login** to use "Instagram (Facebook Business)"
-- [ ] The module comment says the same
-- [ ] The Connector ID, name, Connector App fields, scopes and Accounts are unchanged, and the existing Instagram tests pass untouched
-- [ ] Connector docs are regenerated with `npm run docs`
-- [ ] `npm run check` passes
+- [x] The Instagram Connector's guide summary says it needs a Meta app that still offers **API setup with Instagram login**, which only older apps have
+- [x] A guide note tells users whose app offers only **API setup with Unified login** to use "Instagram (Facebook Business)"
+- [x] The module comment says the same
+- [x] The Connector ID, name, Connector App fields, scopes and Accounts are unchanged, and the existing Instagram tests pass untouched
+- [x] Connector docs are regenerated with `npm run docs`
+- [x] `npm run check` passes

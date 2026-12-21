@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (profiles and Company Pages), Threads, Instagram, Facebook (Pages and Business Pages) and TikTok, from the dashboard or from an AI assistant over MCP.
+A self-hosted social media scheduler that runs on your own Cloudflare account, on the free plan. Write a post once and send it to many accounts on Bluesky, X, LinkedIn (profiles and Company Pages), Threads, Instagram (through Instagram login or Facebook Business), Facebook (Pages and Business Pages) and TikTok, from the dashboard or from an AI assistant over MCP.
 
 A lightweight alternative to [Postiz](https://postiz.com) and [TryPost](https://trypost.it): no server, no Docker, no database to run.
 
@@ -80,7 +80,7 @@ All settings go under **Workers & Pages › fanout › Settings › Variables an
 "Tested" means posted from a deployed Fanout to a real account. Everything else passes the automated tests (419, against fake versions of each network) but hasn't been tried for real.
 
 - **Tested:** Facebook Pages, Facebook Business Pages, LinkedIn (personal), LinkedIn Pages; the Deploy button, sign-in with Google, Media upload and cleanup, login expiry warnings, the MCP server with Claude, Notification emails.
-- **Not tested:** X (it charges for every post), Bluesky, Threads, Instagram, TikTok.
+- **Not tested:** X (it charges for every post), Bluesky, Threads, Instagram, Instagram (Facebook Business), TikTok.
 
 ## Develop
 
