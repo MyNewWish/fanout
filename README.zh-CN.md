@@ -6,6 +6,10 @@
 
 [Postiz](https://postiz.com) 和 [TryPost](https://trypost.it) 的轻量替代品：不需要服务器、Docker，也不需要自己运维数据库。
 
+**观看 2.5 分钟的视频：** Claude 发帖到三个账号，却从未看到任何密码。
+
+[![在 YouTube 上观看 Fanout 视频](https://img.youtube.com/vi/R7QYojIhYo0/hqdefault.jpg)](https://www.youtube.com/watch?v=R7QYojIhYo0)
+
 ## 部署
 
 ### 简单部署
