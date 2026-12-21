@@ -3,21 +3,64 @@
 
 /**
  * LinkedIn Pages: posts as a Company Page through the user's own Community Management API app.
- * One sign-in connects every Page the member administers, one Account each. Uploads and the post
- * are the profile Connector's, with the organization as author and owner.
+ * One sign-in connects the Pages the user typed into the Connector App, or, when they typed none,
+ * every Page the member administers; one Account each. Uploads and the post are the profile
+ * Connector's, with the organization as author and owner.
  */
 import { z } from "zod";
 import type { JsonObject } from "../../../shared/domain";
-import { defineConnector, ConnectorError, type ConnectedAccount } from "../../connector";
+import { defineConnector, ConnectorError, type AppCredentials, type ConnectedAccount } from "../../connector";
 import { buildLinkedInAuthorizeUrl, callLinkedIn, LINKEDIN_API, LINKEDIN_ORGANIZATION_META, LINKEDIN_CONTENT, publishLinkedInPost, refreshLinkedInTokens, requestLinkedInTokens, validateLinkedInPost, type LinkedInCallContext } from "./linkedin-api";
 
-/** https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role */
-const SCOPES = ["w_organization_social", "r_organization_admin"];
+/** Enough to post as a Page whose id the user typed. */
+const POSTING_SCOPES = ["w_organization_social"];
+/**
+ * Also lists the Pages the member administers, when the user typed none. Community Management apps
+ * get the read-write admin scope, not `r_organization_admin`.
+ * https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role
+ */
+const LISTING_SCOPES = [...POSTING_SCOPES, "rw_organization_admin"];
 /** The roles that may post as the Page; the others (analyst, curator…) can't. */
 const POSTING_ROLES = ["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"] as const;
 /** One page of the member's roles; nobody administers more Pages than this in practice. */
 const MAX_ACL_COUNT = 100;
-const FORBIDDEN_HINT = "Check that your LinkedIn app has the Community Management API product and that you are still an administrator or content administrator of the Page.";
+const FORBIDDEN_HINT = "Check that your LinkedIn app has the Community Management API product, that the Page ID is right, and that you are still an administrator or content administrator of the Page.";
+/** Page ids separated by commas or spaces. */
+const PAGE_IDS_PATTERN = "^\\s*\\d+(\\s*[,\\s]\\s*\\d+)*\\s*$";
+
+/** The Page ids typed into the Connector App; none means Fanout lists the member's Pages. */
+function readPageIds(app: AppCredentials): string[] {
+  return [...new Set((app.pageIds ?? "").split(/[\s,]+/).filter((id) => /^\d+$/.test(id)))];
+}
+
+/** The scopes this Connector App's sign-in asks for. */
+function scopesFor(app: AppCredentials): string[] {
+  return readPageIds(app).length > 0 ? POSTING_SCOPES : LISTING_SCOPES;
+}
+
+/** The Pages the member may post as, read from their roles; needs `rw_organization_admin`. */
+async function listAdministeredPageIds(call: LinkedInCallContext): Promise<string[]> {
+  const { data: acls } = await callLinkedIn(call, `${LINKEDIN_API}/rest/organizationAcls?q=roleAssignee&state=APPROVED&count=${MAX_ACL_COUNT}`, {}, "LinkedIn Page list");
+  const elements = (Array.isArray(acls.elements) ? acls.elements : []) as JsonObject[];
+  const ids = [...new Set(elements.filter((acl) => (POSTING_ROLES as readonly unknown[]).includes(acl.role)).flatMap((acl) => readOrganizationId(acl) ?? []))];
+  if (ids.length === 0) {
+    throw new ConnectorError(
+      "LinkedIn found no Company Page you can post to. You must be an administrator or content administrator of the Page, and your LinkedIn app must have the Community Management API approved. Or type your Page IDs into the Connector App instead.",
+    );
+  }
+  return ids;
+}
+
+/** Names and logos by Page id; empty where LinkedIn won't say, which is no reason to fail the connect. */
+async function lookUpPages(call: LinkedInCallContext, ids: string[]): Promise<Record<string, JsonObject>> {
+  try {
+    // Rest.li list syntax: the parentheses and commas stay unencoded.
+    const { data } = await callLinkedIn(call, `${LINKEDIN_API}/rest/organizationsLookup?ids=List(${ids.join(",")})`, {}, "LinkedIn Page lookup");
+    return (data.results ?? {}) as Record<string, JsonObject>;
+  } catch {
+    return {};
+  }
+}
 
 /** The organization id in an ACL element; LinkedIn names the field `organization` or `organizationTarget`. */
 function readOrganizationId(acl: JsonObject): string | null {
@@ -67,37 +110,43 @@ export const linkedinPagesConnector = defineConnector({
       },
       {
         title: "Copy the keys",
-        body: "On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret** into the form below. Then connect: you sign in as yourself, and every Page you administer becomes an Account.",
+        body: "On the same **Auth** tab, copy the **Client ID** and the **Primary Client Secret** into the form below.",
+      },
+      {
+        title: "Type your Page IDs",
+        body: "Open your Company Page as an admin: the number in the address, as in linkedin.com/company/**12345678**/admin, is its Page ID. Type it into **Page IDs** below, separating several with commas. Fanout then asks LinkedIn only for **w_organization_social**, to post. Leave **Page IDs** empty to have Fanout find every Page you administer instead: it then also asks for **rw_organization_admin**, which your app's **Auth** tab must list. Then connect: you sign in as yourself, and each Page becomes an Account.",
       },
     ],
     testModeNotes: [
-      "Only Pages where you are an administrator or content administrator are connected.",
+      "Only Pages where you are an administrator or content administrator can be posted to. With Page IDs typed in, Fanout can't check that when you connect: a wrong ID shows up as a failed Delivery.",
+      "Without rw_organization_admin, LinkedIn may not tell Fanout a Page's name and logo; the Account is then named after its Page ID.",
       "Community Management apps usually get a refresh token, so logins renew themselves. If yours doesn't, Fanout warns you a week before the 60-day login ends.",
     ],
   },
   appFields: [
     { key: "clientId", label: "Client ID", help: "On the app's Auth tab.", pattern: "^[A-Za-z0-9]{8,}$" },
     { key: "clientSecret", label: "Primary Client Secret", help: "On the app's Auth tab.", isSecret: true },
+    {
+      key: "pageIds",
+      label: "Page IDs",
+      help: "The number in your Page's admin address, linkedin.com/company/12345678/admin; separate several with commas. Leave empty to have Fanout find your Pages, which needs rw_organization_admin.",
+      placeholder: "12345678",
+      isOptional: true,
+      pattern: PAGE_IDS_PATTERN,
+    },
   ],
   connect: {
     kind: "oauth",
-    scopes: SCOPES,
+    // The most a sign-in asks for; each one asks for less when Page IDs are typed in.
+    scopes: LISTING_SCOPES,
     pkce: "none",
-    buildAuthorizeUrl: ({ app, redirectUri, state }) => buildLinkedInAuthorizeUrl(app, redirectUri, state, SCOPES),
+    buildAuthorizeUrl: ({ app, redirectUri, state }) => buildLinkedInAuthorizeUrl(app, redirectUri, state, scopesFor(app)),
     async exchangeCode({ app, redirectUri, code, fetch }) {
       const tokens = await requestLinkedInTokens(fetch, app, { grant_type: "authorization_code", code, redirect_uri: redirectUri }, "LinkedIn sign-in failed", null);
       const call: LinkedInCallContext = { fetch, token: tokens.accessToken, forbiddenHint: FORBIDDEN_HINT };
-      const { data: acls } = await callLinkedIn(call, `${LINKEDIN_API}/rest/organizationAcls?q=roleAssignee&state=APPROVED&count=${MAX_ACL_COUNT}`, {}, "LinkedIn Page list");
-      const elements = (Array.isArray(acls.elements) ? acls.elements : []) as JsonObject[];
-      const ids = [...new Set(elements.filter((acl) => (POSTING_ROLES as readonly unknown[]).includes(acl.role)).flatMap((acl) => readOrganizationId(acl) ?? []))];
-      if (ids.length === 0) {
-        throw new ConnectorError(
-          "LinkedIn found no Company Page you can post to. You must be an administrator or content administrator of the Page, and your LinkedIn app must have the Community Management API approved.",
-        );
-      }
-      // Rest.li list syntax: the parentheses and commas stay unencoded.
-      const { data: lookup } = await callLinkedIn(call, `${LINKEDIN_API}/rest/organizationsLookup?ids=List(${ids.join(",")})`, {}, "LinkedIn Page lookup");
-      const results = (lookup.results ?? {}) as Record<string, JsonObject>;
+      const typedIds = readPageIds(app);
+      const ids = typedIds.length > 0 ? typedIds : await listAdministeredPageIds(call);
+      const results = await lookUpPages(call, ids);
       return Promise.all(
         ids.map(async (id): Promise<ConnectedAccount> => {
           const organization = results[id] ?? {};
@@ -105,7 +154,7 @@ export const linkedinPagesConnector = defineConnector({
             platformUserId: id,
             // No username, so the Account is labelled with the company name rather than its URL slug.
             username: null,
-            displayName: typeof organization.localizedName === "string" ? organization.localizedName : null,
+            displayName: typeof organization.localizedName === "string" ? organization.localizedName : `LinkedIn Page ${id}`,
             avatarUrl: await readLogoUrl(call, organization),
             tokens,
             meta: { ...LINKEDIN_ORGANIZATION_META },
