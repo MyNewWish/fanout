@@ -6,6 +6,10 @@ A self-hosted social media scheduler that runs on your own Cloudflare account, o
 
 A lightweight alternative to [Postiz](https://postiz.com) and [TryPost](https://trypost.it): no server, no Docker, no database to run.
 
+**Watch the 2.5-minute video:** Claude posts to three accounts and never sees a password.
+
+[![Watch the Fanout video on YouTube](https://img.youtube.com/vi/R7QYojIhYo0/hqdefault.jpg)](https://www.youtube.com/watch?v=R7QYojIhYo0)
+
 ## Deploy
 
 ### Simple deploy
