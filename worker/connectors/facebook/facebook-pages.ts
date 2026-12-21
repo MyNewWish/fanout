@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { JsonObject, ConnectorId } from "../../../shared/domain";
 import type { SetupGuide } from "../../../shared/connector-data";
 import { defineConnector, ConnectorError, type StepContext, type StepResult } from "../../connector";
-import { callGraph, GRAPH_VERSION, listFacebookPages, readGraphId, sendGraph, toGraphError } from "../meta/graph";
+import { callGraph, exchangeFacebookCode, GRAPH_VERSION, listFacebookPages, readGraphId, sendGraph, toGraphError } from "../meta/graph";
 
 const API = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const VIDEO_API = `https://graph-video.facebook.com/${GRAPH_VERSION}`;
@@ -97,7 +97,8 @@ export function createFacebookPageConnector(setup: FacebookPageSetup) {
       async exchangeCode(input) {
         // `business` needs business_management, so only the Business Connector asks for it.
         // https://developers.facebook.com/docs/graph-api/reference/page/
-        const list = await listFacebookPages(input, `id,name,access_token,picture.type(large){url}${setup.needsBusinessPortfolio ? ",business" : ""}`);
+        const login = await exchangeFacebookCode(input);
+        const list = await listFacebookPages(input.fetch, login.accessToken, `id,name,access_token,picture.type(large){url}${setup.needsBusinessPortfolio ? ",business" : ""}`);
         const connected = list.flatMap((page) => {
           const id = readGraphId(page);
           if (!id || typeof page.access_token !== "string") return [];

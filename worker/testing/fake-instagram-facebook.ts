@@ -17,9 +17,15 @@ export const BAKERY_INSTAGRAM_ID = "17841400000000011";
 /** The Instagram account linked to the Café Page. */
 export const CAFE_INSTAGRAM_ID = "17841400000000012";
 
-/** The fake; `pages` is what /me/accounts lists, so a test can leave out the linked accounts. */
+/**
+ * The fake. `pages` is what /me/accounts lists (Instagram accounts linked to Pages); `assignedAccounts` is
+ * what /me/assigned_instagram_accounts lists (Unified login hands Instagram accounts over directly), empty
+ * by default; `assignedStatus` lets a test make that call fail.
+ */
 export interface FakeInstagramFacebook extends FakeContainerApi {
   pages: Record<string, unknown>[];
+  assignedAccounts: Record<string, unknown>[];
+  assignedStatus: number;
 }
 
 const PAGES = [
@@ -45,11 +51,13 @@ export function createFakeInstagramFacebook(): FakeInstagramFacebook {
     permalinkBase: "https://www.instagram.com/p",
     quotaTotal: 100,
   });
-  const fake: FakeInstagramFacebook = Object.assign(container, { pages: structuredClone(PAGES) });
+  const fake: FakeInstagramFacebook = Object.assign(container, { pages: structuredClone(PAGES), assignedAccounts: [], assignedStatus: 200 });
   const resetContainers = container.reset;
   fake.reset = () => {
     resetContainers();
     fake.pages = structuredClone(PAGES);
+    fake.assignedAccounts = [];
+    fake.assignedStatus = 200;
   };
   fake.routes = {
     [`GET ${INSTAGRAM_FACEBOOK_API}/oauth/access_token`]: (request) => {
@@ -58,6 +66,10 @@ export function createFakeInstagramFacebook(): FakeInstagramFacebook {
       return Response.json({ access_token: params.get("grant_type") === "fb_exchange_token" ? "fb-user-long" : "fb-user-short", token_type: "bearer" });
     },
     [`GET ${INSTAGRAM_FACEBOOK_API}/me/accounts`]: () => Response.json({ data: fake.pages }),
+    [`GET ${INSTAGRAM_FACEBOOK_API}/me/assigned_instagram_accounts`]: () =>
+      fake.assignedStatus === 200
+        ? Response.json({ data: fake.assignedAccounts })
+        : Response.json({ error: { message: "(#100) Tried accessing nonexisting field (assigned_instagram_accounts)", type: "OAuthException", code: 100 } }, { status: fake.assignedStatus }),
     ...container.routes,
   };
   return fake;

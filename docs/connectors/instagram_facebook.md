@@ -2,15 +2,15 @@
 
 # Set up Instagram (Facebook Business)
 
-For newer Meta apps (API setup with Unified login): posts to an Instagram professional account linked to a Facebook Page, in your Business portfolio if the Page is in one; free. About 20 minutes.
+For newer Meta apps (API setup with Unified login): posts to an Instagram professional account in your Business portfolio through your own Meta app; free. About 20 minutes.
 
 In your Fanout, open **Connectors**, then **Instagram (Facebook Business)**: the wizard shows these steps with your own URLs filled in.
 
 ## Steps
 
-### 1. Make the account professional and link a Page
+### 1. Make the account professional
 
-In the Instagram app, switch to a **Business** or **Creator** account under **Settings › Account type and tools**, then link it to a Facebook Page. Fanout finds the Instagram account through its Page. If the Page belongs to a Business portfolio, keep the Instagram account in the same portfolio.
+In the Instagram app, switch to a **Business** or **Creator** account under **Settings › Account type and tools**, and add it to the Business portfolio your Meta app is connected to. With a login configuration no Facebook Page is needed; without one, link the account to a Facebook Page.
 
 ### 2. Create a Meta app for Instagram
 
@@ -20,7 +20,7 @@ In **Meta for Developers › My Apps › Create app**, choose the use case **Man
 
 ### 3. Create a login configuration
 
-Under **Use cases › Manage messaging & content on Instagram › Customize**, open **API setup with Unified login** and create a login configuration with **instagram_basic** and **instagram_content_publish**, plus **pages_show_list**, **pages_read_engagement** and **business_management** if it offers them. Copy its **configuration ID** into the form below.
+Under **Use cases › Manage messaging & content on Instagram › Customize**, open **API setup with Unified login** and create a login configuration with only **instagram_basic**, **instagram_content_publish** and **business_management** (Fanout lists the Instagram accounts with it). Leave out ads, comments and messages: Fanout only posts. Copy its **configuration ID** into the form below.
 
 ### 4. Add the redirect URL
 
@@ -38,7 +38,7 @@ Under **App settings › Basic**, copy the **App ID** and **App secret** into th
 
 ### 6. Choose the Pages when you connect
 
-Facebook's login dialog asks which Business portfolios, Pages and Instagram accounts Fanout may use. Choose the Pages whose Instagram accounts you want to post to. Each Instagram account becomes its own Account.
+Facebook's login dialog asks which Business portfolios and Instagram accounts (or Pages) Fanout may use. Choose the Instagram accounts you want to post to. Each becomes its own Account.
 
 ## Connector App fields
 
@@ -60,7 +60,7 @@ Facebook's login dialog asks which Business portfolios, Pages and Instagram acco
 
 - While the app is in Development mode, it needs no App Review: it works for people with a role on the app, so add yourself (and anyone else who connects) under **App roles**.
 - A Live app needs Meta's App Review for these permissions before people without a role on the app can connect.
-- If an Instagram account is missing, check it is a Business or Creator account linked to a Page, then connect again and choose that Page.
-- If your Meta app still offers API setup with Instagram login (older apps), the Instagram Connector works too, with no Facebook Page needed.
+- If an Instagram account is missing, check it is a Business or Creator account in your Business portfolio and that the login configuration has business_management, then connect again and choose it.
+- If your Meta app still offers API setup with Instagram login (older apps), the Instagram Connector works too.
 
 [Instagram (Facebook Business) API documentation](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login)

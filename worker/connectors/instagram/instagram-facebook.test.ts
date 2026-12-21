@@ -73,9 +73,15 @@ describe("Instagram (Facebook Business) specifics", () => {
     expect(accounts[0]?.avatarUrl).toBe("https://scontent.cdninstagram.com/b.jpg");
   });
 
-  it("says what to check when no Page has a linked Instagram account", async () => {
+  it("says what to check when the login gives no Instagram account, directly or through a Page", async () => {
     fake.pages = fake.pages.map(({ instagram_business_account: _, ...page }) => page);
 
-    await expect(connect()).rejects.toThrow(/no Page with a linked Instagram professional account/);
+    await expect(connect()).rejects.toThrow(/no Instagram account.*business_management/);
+  });
+
+  it("falls back to the Pages when the login can't list Instagram accounts directly", async () => {
+    fake.assignedStatus = 400;
+
+    expect((await connect()).map((a) => a.platformUserId)).toEqual([BAKERY_INSTAGRAM_ID, CAFE_INSTAGRAM_ID]);
   });
 });

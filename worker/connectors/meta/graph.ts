@@ -194,6 +194,8 @@ export const ALLOWANCE_REREAD_MS = 3_600_000;
  */
 export const GRAPH_VERSION = "v26.0";
 
+const FACEBOOK_API = `https://graph.facebook.com/${GRAPH_VERSION}`;
+
 /** What the Facebook login hands back: its code, and the Meta app that asked. */
 export interface FacebookLoginInput {
   app: Record<string, string | undefined>;
@@ -202,20 +204,29 @@ export interface FacebookLoginInput {
   fetch: Fetch;
 }
 
-/**
- * Swaps a Facebook login code for a long-lived user login, then lists the Pages it manages with `fields`.
- * Page logins made from a long-lived user login don't expire.
- */
-export async function listFacebookPages({ app, redirectUri, code, fetch }: FacebookLoginInput, fields: string): Promise<JsonObject[]> {
+/** A Facebook user login: its token, and when it expires (null: it doesn't). */
+export interface FacebookLogin {
+  accessToken: string;
+  expiresAt: number | null;
+}
+
+/** Swaps a Facebook login code for a long-lived user login, keeping the short one if the swap fails. */
+export async function exchangeFacebookCode({ app, redirectUri, code, fetch }: FacebookLoginInput): Promise<FacebookLogin> {
   if (!app.appId || !app.appSecret) throw new ConnectorError("Add your Meta App ID and secret first.");
-  const api = `https://graph.facebook.com/${GRAPH_VERSION}`;
-  const query = (params: Record<string, string>) => `${api}/oauth/access_token?${new URLSearchParams({ client_id: app.appId!, client_secret: app.appSecret!, ...params })}`;
+  const query = (params: Record<string, string>) => `${FACEBOOK_API}/oauth/access_token?${new URLSearchParams({ client_id: app.appId!, client_secret: app.appSecret!, ...params })}`;
   const short = await fetch(query({ redirect_uri: redirectUri, code }));
   const shortData = (await short.json().catch(() => ({}))) as JsonObject;
   if (!short.ok || typeof shortData.access_token !== "string") throw toGraphError(short.status, shortData, short, "Facebook sign-in failed");
   const long = await fetch(query({ grant_type: "fb_exchange_token", fb_exchange_token: shortData.access_token }));
   const longData = (await long.json().catch(() => ({}))) as JsonObject;
-  const userToken = long.ok && typeof longData.access_token === "string" ? longData.access_token : shortData.access_token;
-  const pages = await callGraph(fetch, `${api}/me/accounts?fields=${fields}&limit=100`, userToken, "Facebook Page list");
+  const data = long.ok && typeof longData.access_token === "string" ? longData : shortData;
+  // No expires_in: a login that doesn't expire (Unified login can set "Never").
+  const expiresInS = Number(data.expires_in);
+  return { accessToken: String(data.access_token), expiresAt: Number.isFinite(expiresInS) && expiresInS > 0 ? Date.now() + expiresInS * 1000 : null };
+}
+
+/** The Pages a Facebook user login manages, with `fields`. Page logins made from a long-lived user login don't expire. */
+export async function listFacebookPages(fetch: Fetch, userToken: string, fields: string): Promise<JsonObject[]> {
+  const pages = await callGraph(fetch, `${FACEBOOK_API}/me/accounts?fields=${fields}&limit=100`, userToken, "Facebook Page list");
   return (Array.isArray(pages.data) ? pages.data : []) as JsonObject[];
 }

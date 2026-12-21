@@ -65,3 +65,20 @@ it("connects the Instagram account of every Page that has one, and posts a photo
   expect(detail.deliveries[0]).toMatchObject({ status: "published", url: expect.stringMatching(/^https:\/\/www\.instagram\.com\/p\//) });
   expect(world.network.requests.some((r) => r.method === "POST" && r.url.href === `${INSTAGRAM_FACEBOOK_API}/${BAKERY_INSTAGRAM_ID}/media_publish`)).toBe(true);
 });
+
+it("connects the Instagram account a Unified login hands over directly, with no Facebook Page, and posts with that login", async () => {
+  fake.pages = [];
+  fake.assignedAccounts = [{ id: BAKERY_INSTAGRAM_ID, username: "ryeandco", name: "Rye & Co", profile_picture_url: "https://scontent.cdninstagram.com/b.jpg" }];
+  await connect();
+  const accounts = (await world.call<AccountSummary[]>("GET", "/api/accounts")).body;
+  const sizeBytes = 2048;
+  const photo = (await world.call<Media>("POST", "/api/media", new Uint8Array(sizeBytes), { "content-type": "image/jpeg", "content-length": String(sizeBytes), "x-filename": "loaf.jpg" })).body;
+
+  const { body } = await world.call<PostDetail>("POST", "/api/posts", { text: "Fresh rye", mediaIds: [photo.id], accountIds: [accounts[0]!.id], schedule: { kind: "now" } });
+  await world.env.DELIVERY.runAlarms();
+  const publish = world.network.requests.find((r) => r.method === "POST" && r.url.href === `${INSTAGRAM_FACEBOOK_API}/${BAKERY_INSTAGRAM_ID}/media_publish`);
+
+  expect(accounts.map((a) => [a.connectorId, a.platformUserId, a.displayName])).toEqual([["instagram_facebook", BAKERY_INSTAGRAM_ID, "Rye & Co"]]);
+  expect((await world.readPost(body.post.id)).deliveries[0]?.status).toBe("published");
+  expect(new URLSearchParams(publish?.body).get("access_token")).toBe("fb-user-long");
+});
