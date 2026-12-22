@@ -32,6 +32,21 @@ function readTableNames(db: FakeD1): string[] {
     .map((r) => r.name);
 }
 
+/** Every migration's file name, in order. */
+const ALL_MIGRATIONS = [
+  "0001_initial.sql",
+  "0002_sign_in.sql",
+  "0003_accounts.sql",
+  "0004_posts.sql",
+  "0005_media.sql",
+  "0006_retries.sql",
+  "0007_budgets.sql",
+  "0008_mcp.sql",
+  "0009_activity.sql",
+  "0010_client_registrations.sql",
+  "0011_mcp_approvers.sql",
+];
+
 /** v0.1.0's migration files, as it shipped them. */
 const V0_1_0_MIGRATIONS: [string, string][] = [
   ["0001_initial.sql", initialSql],
@@ -73,7 +88,7 @@ describe("the Worker", () => {
 
     await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(ALL_MIGRATIONS);
     expect(readTableNames(env.DB)).toContain("settings");
   });
 
@@ -85,7 +100,7 @@ describe("the Worker", () => {
     const response = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
     expect(response.status).toBe(200);
-    expect(readAppliedMigrations(env.DB).at(-1)).toBe("0010_client_registrations.sql");
+    expect(readAppliedMigrations(env.DB).at(-1)).toBe(ALL_MIGRATIONS.at(-1));
     expect(readTableNames(env.DB)).toContain("activity");
   });
 
@@ -112,7 +127,7 @@ describe("the Worker", () => {
     const responses = await Promise.all(requests);
 
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(ALL_MIGRATIONS);
   });
 
   it("refuses a Fanout v2 database and says to delete it", async () => {
@@ -140,7 +155,7 @@ describe("the Worker", () => {
       error: { code: "internal", message: "The database isn't ready. Try again in a moment.", field: null },
     });
     expect(next.status).toBe(200);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(ALL_MIGRATIONS);
   });
 
   it("applies migrations from the cron safety net too", async () => {
@@ -151,6 +166,6 @@ describe("the Worker", () => {
 
     await worker.scheduled(cron, env);
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(ALL_MIGRATIONS);
   });
 });

@@ -32,6 +32,14 @@ See [the decision](adr/0001-connector-name-and-fresh-deployment.md).
 
 The sign-in page says when GitHub or Google rejected the sign-in app, and names the two variables to check. Workers Logs has the provider's own error code, such as `incorrect_client_credentials` (wrong secret) or `redirect_uri_mismatch` (the callback URL in the app doesn't match the one on the setup page).
 
+## Someone's email was removed from `ALLOWED_EMAILS`
+
+- **At once**: their browser and the AI clients they approved are refused on the next request.
+- **Within about 15 minutes**: the cron ends their sessions and revokes those AI clients for good, so adding the email back needs a new sign-in and new approvals. If the email is added back before the cron runs, both keep working.
+- **What stays**: their Posts, the Accounts they connected, and their Activity for its usual 90 days.
+- **Upgrading**: AI clients approved before this clean-up existed are covered if they were ever used, or were approved in the last 90 days. One that was neither can't be found once its email is removed: it stays refused, but would work again if the email were added back. Revoke it under **Settings** before removing the email.
+- **When nothing is removed**: while `ALLOWED_EMAILS` is missing or has a configuration problem, the clean-up is skipped, so a typing mistake doesn't disconnect anyone. A valid list that leaves someone out does remove them.
+
 ## An AI client can't register
 
 - **"Too many AI clients registered with this Fanout today"** (status 429): anyone can reach the registration address, because MCP clients register before you sign in, so Fanout accepts 10 registrations a day from one address and 100 a day in all. This keeps a stranger from using up the 1,000 KV writes a day of Cloudflare's Free plan. The count starts again at midnight UTC.

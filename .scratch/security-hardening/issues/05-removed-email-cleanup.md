@@ -6,15 +6,15 @@ Spec: `../spec.md` (section "Cleaning up after a removed email"; user stories 17
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] After an email is removed and the cron runs, its grants, usage rows and sessions are gone, and adding the email back doesn't restore them
-- [ ] Other people's clients and sessions keep working
-- [ ] Access is still refused on the next request, before the cron runs
-- [ ] A missing or malformed `ALLOWED_EMAILS` removes nothing
-- [ ] When KV fails partway, the next run finishes the clean-up
-- [ ] With nobody removed, the step makes no KV calls
-- [ ] The removed person's Posts, Accounts and Activity stay
-- [ ] The log says how many emails were cleaned up and never which
-- [ ] The migration fills the approvers from existing usage and Activity, and applies from empty
-- [ ] Each regression test is seen to fail on the old code first; `npm run check` passes
+- [x] After an email is removed and the cron runs, its grants, usage rows and sessions are gone, and adding the email back doesn't restore them
+- [x] Other people's clients and sessions keep working
+- [x] Access is still refused on the next request, before the cron runs
+- [x] A missing or malformed `ALLOWED_EMAILS` removes nothing
+- [x] When KV fails partway, the next run finishes the clean-up
+- [x] With nobody removed, the step makes no KV calls
+- [x] The removed person's Posts, Accounts and Activity stay
+- [x] The log says how many emails were cleaned up and never which
+- [x] The migration fills the approvers from existing usage and Activity, and applies from empty
+- [x] Each regression test is seen to fail on the old code first; `npm run check` passes

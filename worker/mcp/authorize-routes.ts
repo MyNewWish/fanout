@@ -18,6 +18,7 @@ import { encodeBase64Url } from "../crypto";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
+import { recordApprover } from "./approvers";
 import { toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-server";
 
 /** The dashboard page that asks for approval. */
@@ -89,6 +90,7 @@ mcpClientRoutes.post("/mcp-consent", async (c) => {
     const { clientName } = await helpers.describeConsent(approved.request);
     const props: McpProps = { email };
     const metadata: McpGrantMetadata = { clientName };
+    await recordApprover(c.env.DB, email);
     const { redirectTo } = await helpers.completeAuthorization({ request: approved.request, userId: await toGrantUserId(email), metadata, scope: approved.request.scope, props });
     await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_approve", target: { kind: "mcp_client", id: approved.request.clientId, label: clientName } });
     return Response.json({ redirectTo }, { headers: withoutLocation(approved.headers) });

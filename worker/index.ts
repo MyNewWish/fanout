@@ -9,15 +9,17 @@
 import { deleteOldActivity } from "./activity/activity-log";
 import { keepLoginsAlive } from "./accounts/token-refresh";
 import { app } from "./app";
-import { deleteExpiredSessions } from "./auth/sessions";
+import { parseEmailList } from "./auth/allowlist";
+import { deleteExpiredSessions, deleteRemovedSessions } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { isKeyMismatch } from "./config/key-check";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
 import { sweepMedia } from "./media/media-cleanup";
+import { revokeRemovedApprovers } from "./mcp/approvers";
 import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
 import { mcpApiHandler } from "./mcp/mcp-handler";
-import { findOAuthServer } from "./mcp/oauth-server";
+import { createCronOAuthHelpers, findOAuthServer } from "./mcp/oauth-server";
 import { deleteOldRegistrationCounts, limitRegistration } from "./mcp/registration-limit";
 import { createEmailNotifier } from "./notifications/email-notifier";
 import { sendNotificationEmails } from "./notifications/send-notifications";
@@ -50,6 +52,12 @@ export default {
     await deleteExpiredIdempotencyKeys(env.DB, now);
     await deleteOldActivity(env.DB, now);
     await deleteOldRegistrationCounts(env.DB, now);
+    // A mistyped Allowlist must not disconnect everyone.
+    if (!problems.some((problem) => problem.variable === "ALLOWED_EMAILS")) {
+      const allowedEmails = parseEmailList(env.ALLOWED_EMAILS);
+      await deleteRemovedSessions(env.DB, allowedEmails);
+      await revokeRemovedApprovers(env.DB, createCronOAuthHelpers(env, app, mcpApiHandler), allowedEmails);
+    }
     if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     if (canDecrypt) await keepLoginsAlive(env, now);

@@ -6,14 +6,12 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
-import { createPkceChallenge, createRandomToken } from "../crypto";
 import worker from "../index";
 import { answerBluesky } from "../testing/fake-bluesky";
 import { createFakeContext } from "../testing/fake-env";
+import { approveMcpClient, CLIENT_REDIRECT_URI as REDIRECT_URI, registerMcpClient } from "../testing/mcp-client";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 import { ORIGIN, signIn } from "../testing/sign-in";
-
-const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
 let world: PostingHarness;
 let account: AccountSummary;
@@ -29,48 +27,14 @@ function send(path: string, init: RequestInit = {}): Promise<Response> {
   return worker.fetch(new Request(`${ORIGIN}${path}`, init), world.env, createFakeContext());
 }
 
-function readCookies(response: Response): string {
-  return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
-}
-
 /** Registers a client, has the owner approve it in the dashboard, and returns its tokens. */
 async function authorizeClient(name = "Claude"): Promise<{ accessToken: string; refreshToken: string; clientId: string }> {
-  const registration = await send("/oauth/register", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ client_name: name, redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"] }),
-  });
-  const { client_id: clientId } = (await registration.json()) as { client_id: string };
-  const verifier = createRandomToken();
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: REDIRECT_URI,
-    code_challenge: await createPkceChallenge(verifier),
-    code_challenge_method: "S256",
-    state: "st4te",
-    resource: `${ORIGIN}/mcp`,
-  });
-  const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
-  const authorize = await send(`/authorize?${query}`, { headers: { cookie } });
-  const page = new URL(authorize.headers.get("location")!, ORIGIN);
-  const consent = await send("/api/mcp-consent", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: ORIGIN, cookie: `${cookie}; ${readCookies(authorize)}` },
-    body: JSON.stringify({ handle: page.searchParams.get("handle"), decision: "approve" }),
-  });
-  const { redirectTo } = (await consent.json()) as { redirectTo: string };
-  const back = new URL(redirectTo);
-  const token = await send("/oauth/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code")!, redirect_uri: REDIRECT_URI, client_id: clientId, code_verifier: verifier, resource: `${ORIGIN}/mcp` }),
-  });
-  const tokens = (await token.json()) as { access_token: string; refresh_token: string };
-  expect(back.searchParams.get("state")).toBe("st4te");
+  const clientId = await registerMcpClient(world.env, name);
+  const { redirectTo, accessToken, refreshToken } = await approveMcpClient(world.env, world.network, clientId);
+  expect(new URL(redirectTo).searchParams.get("state")).toBe("st4te");
   // The code travels in a URL: it mustn't carry the owner's email.
   expect(redirectTo).not.toContain("example.com");
-  return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, clientId };
+  return { accessToken, refreshToken, clientId };
 }
 
 /** An MCP client using the token, talking to the Worker in-process. */

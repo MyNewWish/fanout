@@ -5,11 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
+import { approveMcpClient, CLIENT_REDIRECT_URI as REDIRECT_URI, requestMcpToken } from "../testing/mcp-client";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
-import { ORIGIN, readKeptCookies, signIn } from "../testing/sign-in";
-import { createPkceChallenge, createRandomToken } from "../crypto";
+import { ORIGIN } from "../testing/sign-in";
 
-const REDIRECT_URI = "http://127.0.0.1:43210/callback";
 const NOON = Date.UTC(2026, 11, 22, 12);
 const HOUR_MS = 3_600_000;
 
@@ -177,33 +176,13 @@ describe("registering AI clients", () => {
 describe("once registration is over its limit", () => {
   const CLIENT_METADATA_URL = "https://client.example/oauth/client.json";
 
-  /** Has the owner approve a client, and exchanges its code. */
-  async function approve(clientId: string): Promise<Response> {
-    const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
-    const verifier = createRandomToken();
-    const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT_URI, code_challenge: await createPkceChallenge(verifier), code_challenge_method: "S256", resource: `${ORIGIN}/mcp` });
-    const authorize = await send(`/authorize?${query}`, { headers: { cookie } });
-    const handle = new URL(authorize.headers.get("location")!, ORIGIN).searchParams.get("handle");
-    const consent = await send("/api/mcp-consent", {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: ORIGIN, cookie: `${cookie}; ${readKeptCookies(authorize)}` },
-      body: JSON.stringify({ handle, decision: "approve" }),
-    });
-    const { redirectTo } = (await consent.json()) as { redirectTo: string };
-    return requestToken({ grant_type: "authorization_code", code: new URL(redirectTo).searchParams.get("code")!, redirect_uri: REDIRECT_URI, client_id: clientId, code_verifier: verifier });
-  }
-
-  function requestToken(params: Record<string, string>): Promise<Response> {
-    return send("/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...params, resource: `${ORIGIN}/mcp` }) });
-  }
-
   it("still renews an approved client's token", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { client_id: clientId } = (await (await register("198.51.100.1")).json()) as { client_id: string };
-    const { refresh_token: refreshToken } = (await (await approve(clientId)).json()) as { refresh_token: string };
+    const { refreshToken } = await approveMcpClient(world.env, world.network, clientId);
     await registerMany(100, () => null);
 
-    const renewed = await requestToken({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
+    const renewed = await requestMcpToken(world.env, { grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId });
 
     expect((await register(null)).status).toBe(429);
     expect(renewed.status).toBe(200);
@@ -217,9 +196,9 @@ describe("once registration is over its limit", () => {
     );
     await registerMany(100, () => null);
 
-    const token = await approve(CLIENT_METADATA_URL);
+    const { tokenStatus } = await approveMcpClient(world.env, world.network, CLIENT_METADATA_URL);
 
     expect((await register(null)).status).toBe(429);
-    expect(token.status).toBe(200);
+    expect(tokenStatus).toBe(200);
   });
 });
