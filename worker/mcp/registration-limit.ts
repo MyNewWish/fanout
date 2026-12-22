@@ -17,6 +17,8 @@ const DAY_MS = 86_400_000;
 const MAX_COUNT_PER_ADDRESS = 10;
 /** Registrations the whole instance accepts a day: about a tenth of KV's free writes. */
 const MAX_COUNT_PER_INSTANCE = 100;
+/** How long counters are kept: long enough that today's is never deleted. */
+const COUNTER_RETENTION_MS = 2 * DAY_MS;
 /** The counter of all registrations together. */
 const INSTANCE_COUNTER = "instance";
 
@@ -45,7 +47,10 @@ function refuse(request: Request, status: 429 | 503, description: string, header
   const origin = request.headers.get("origin");
   if (origin) {
     response.headers.set("access-control-allow-origin", origin);
-    response.headers.set("access-control-expose-headers", "Retry-After");
+    response.headers.set("access-control-allow-methods", "*");
+    response.headers.set("access-control-allow-headers", "Authorization, *");
+    response.headers.set("access-control-max-age", "86400");
+    response.headers.set("access-control-expose-headers", "WWW-Authenticate, Retry-After");
     response.headers.set("vary", "Origin");
   }
   return response;
@@ -57,7 +62,11 @@ export async function limitRegistration(request: Request, env: Env): Promise<Res
   // Nobody can sign in to approve a client until both are set.
   if (!env.DB || !env.ENCRYPTION_KEY) return refuse(request, 503, "This Fanout isn't set up yet.");
   try {
-    return await countRegistration(request, env);
+    const now = Date.now();
+    const dayStartsAt = Math.floor(now / DAY_MS) * DAY_MS;
+    if (await countRegistration(env, request.headers.get("cf-connecting-ip"), dayStartsAt)) return null;
+    const secondsLeft = Math.ceil((dayStartsAt + DAY_MS - now) / 1000);
+    return refuse(request, 429, "Too many AI clients registered with this Fanout today. Try again tomorrow (UTC).", { "retry-after": String(secondsLeft) });
   } catch (error) {
     // This runs before the app and its error handler. Uncounted, a registration mustn't go through.
     console.error("Counting an AI client registration failed:", error);
@@ -65,29 +74,22 @@ export async function limitRegistration(request: Request, env: Env): Promise<Res
   }
 }
 
-/** Adds one to today's counters; a Response when either is over its limit. */
-async function countRegistration(request: Request, env: Env): Promise<Response | null> {
+/** Adds one to the day's counters; whether the registration is within both limits. */
+async function countRegistration(env: Env, address: string | null, dayStartsAt: Millis): Promise<boolean> {
   await ensureMigrated(env.DB);
-
-  const now = Date.now();
-  const dayStartsAt = Math.floor(now / DAY_MS) * DAY_MS;
-  const address = request.headers.get("cf-connecting-ip");
   const maxCountByCounter = new Map([[INSTANCE_COUNTER, MAX_COUNT_PER_INSTANCE]]);
   if (address) maxCountByCounter.set(await signText(env.ENCRYPTION_KEY, "registration-address", toAddressGroup(address)), MAX_COUNT_PER_ADDRESS);
-  const refuseUntilTomorrow = () =>
-    refuse(request, 429, "Too many AI clients registered with this Fanout today. Try again tomorrow (UTC).", { "retry-after": String(Math.ceil((dayStartsAt + DAY_MS - now) / 1000)) });
 
   // Read before writing, so refusing a flood costs no writes.
   const counters = [...maxCountByCounter.keys()];
   const { results: current } = await env.DB.prepare("SELECT counter, registration_count FROM client_registrations WHERE day_starts_at = ? AND counter IN (SELECT value FROM json_each(?))")
     .bind(dayStartsAt, JSON.stringify(counters))
     .all<CounterRow>();
-  if (current.some((row) => row.registration_count >= maxCountByCounter.get(row.counter)!)) return refuseUntilTomorrow();
+  if (current.some((row) => row.registration_count >= maxCountByCounter.get(row.counter)!)) return false;
 
-  const db = env.DB;
-  const counted = await db.batch<CounterRow>(
+  const counted = await env.DB.batch<CounterRow>(
     counters.map((counter) =>
-      db
+      env.DB
         .prepare(
           `INSERT INTO client_registrations (day_starts_at, counter, registration_count) VALUES (?, ?, 1)
            ON CONFLICT (day_starts_at, counter) DO UPDATE SET registration_count = registration_count + 1
@@ -102,10 +104,10 @@ async function countRegistration(request: Request, env: Env): Promise<Response |
     console.warn(`AI client registration reached its limit of ${MAX_COUNT_PER_INSTANCE} a day; new clients are refused until tomorrow (UTC). Approved clients aren't affected.`);
   }
   // Requests that arrived together all passed the read above; the counts tell which came too late.
-  return rows.some((row) => row.registration_count > maxCountByCounter.get(row.counter)!) ? refuseUntilTomorrow() : null;
+  return rows.every((row) => row.registration_count <= maxCountByCounter.get(row.counter)!);
 }
 
 /** Forgets counters older than two days; run from the cron. */
 export async function deleteOldRegistrationCounts(db: D1Database, now: Millis): Promise<void> {
-  await db.prepare("DELETE FROM client_registrations WHERE day_starts_at < ?").bind(now - 2 * DAY_MS).run();
+  await db.prepare("DELETE FROM client_registrations WHERE day_starts_at < ?").bind(now - COUNTER_RETENTION_MS).run();
 }

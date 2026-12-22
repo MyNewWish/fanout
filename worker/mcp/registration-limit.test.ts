@@ -57,7 +57,7 @@ describe("registering AI clients", () => {
     expect(refused.headers.get("retry-after")).toBe(String(12 * 3600));
     // A client that runs in a browser can read the refusal.
     expect(refused.headers.get("access-control-allow-origin")).toBe("https://client.example");
-    expect(refused.headers.get("access-control-expose-headers")).toBe("Retry-After");
+    expect(refused.headers.get("access-control-expose-headers")).toContain("Retry-After");
     expect(await refused.json()).toEqual({ error: "temporarily_unavailable", error_description: expect.stringContaining("Try again tomorrow") });
     expect(other.status).toBe(201);
   });
@@ -70,6 +70,9 @@ describe("registering AI clients", () => {
 
     expect(allowed).toEqual([201]);
     expect(refused).toEqual([429]);
+    // Refusing wrote nothing: neither a higher count nor counters for the new addresses.
+    expect(world.env.DB.rows("SELECT registration_count FROM client_registrations WHERE counter = 'instance'")).toEqual([{ registration_count: 100 }]);
+    expect(world.env.DB.rows("SELECT COUNT(*) AS row_count FROM client_registrations")).toEqual([{ row_count: 101 }]);
     expect(warnings.mock.calls.flat().filter((line) => String(line).includes("AI client registration"))).toHaveLength(1);
   });
 
@@ -85,9 +88,11 @@ describe("registering AI clients", () => {
   });
 
   it("refuses the ones too many when they all arrive together", async () => {
-    const responses = await Promise.all(Array.from({ length: 15 }, () => register("198.51.100.1")));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Without an address there is no HMAC to wait for, so every request reads the count before any adds to it.
+    const responses = await Promise.all(Array.from({ length: 115 }, () => register(null)));
 
-    expect(responses.filter((response) => response.status === 201)).toHaveLength(10);
+    expect(responses.filter((response) => response.status === 201)).toHaveLength(100);
   });
 
   it.each([
@@ -107,33 +112,52 @@ describe("registering AI clients", () => {
     expect((await register(null)).status).toBe(429);
   });
 
-  it("starts again on the next UTC day, and forgets old counts", async () => {
+  it("counts requests that aren't valid registrations too", async () => {
+    for (let i = 0; i < 10; i++) await send("/oauth/register", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.1" }, body: "{}" });
+
+    expect((await register("198.51.100.1")).status).toBe(429);
+  });
+
+  it("starts again on the next UTC day", async () => {
     await registerMany(10, () => "198.51.100.1");
+    vi.setSystemTime(NOON + 12 * HOUR_MS - 1);
+    const lastMoment = await register("198.51.100.1");
     vi.setSystemTime(NOON + 12 * HOUR_MS);
-    const nextDay = await register("198.51.100.1");
+
+    expect(lastMoment.status).toBe(429);
+    expect((await register("198.51.100.1")).status).toBe(201);
+  });
+
+  it("forgets old counts from the cron, but not today's", async () => {
+    await register("198.51.100.1");
     vi.setSystemTime(NOON + 72 * HOUR_MS);
+    await registerMany(10, () => "198.51.100.1");
 
     await worker.scheduled({ cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as ScheduledController, world.env);
 
-    expect(nextDay.status).toBe(201);
-    expect(world.env.DB.rows("SELECT * FROM client_registrations")).toEqual([]);
+    expect(world.env.DB.rows("SELECT DISTINCT day_starts_at FROM client_registrations")).toEqual([{ day_starts_at: Date.UTC(2026, 11, 25) }]);
+    expect((await register("198.51.100.1")).status).toBe(429);
   });
 
-  it("never stores a readable address", async () => {
+  it("stores an address only as a hash that depends on ENCRYPTION_KEY", async () => {
+    await register("198.51.100.1");
+    Object.assign(world.env, { ENCRYPTION_KEY: "another-key-another-key-another-key-1234" });
     await register("198.51.100.1");
 
-    const stored = JSON.stringify(world.env.DB.rows("SELECT * FROM client_registrations"));
+    const counters = world.env.DB.rows<{ counter: string }>("SELECT counter FROM client_registrations WHERE counter <> 'instance'").map((row) => row.counter);
 
-    expect(stored).toContain("instance");
-    expect(stored).not.toContain("198.51");
+    expect(counters).toHaveLength(2);
+    expect(counters.join()).not.toContain("198.51");
   });
 
   it("is refused until ENCRYPTION_KEY is set", async () => {
     Object.assign(world.env, { ENCRYPTION_KEY: undefined });
+    const kvWrites = vi.spyOn(world.env.OAUTH_KV, "put");
 
     const response = await register("198.51.100.1");
 
     expect(response.status).toBe(503);
+    expect(kvWrites).not.toHaveBeenCalled();
   });
 
   it("is refused, storing no client, when the count can't be read", async () => {

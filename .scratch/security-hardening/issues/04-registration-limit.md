@@ -10,7 +10,7 @@ Spec: `../spec.md` (section "Registration limit"; user stories 6 to 16).
 
 - [x] The 11th request from one address is refused with 429, `Retry-After` and an OAuth error body; another address can still register
 - [x] The 101st request to the instance is refused, whichever address it comes from
-- [x] A refused request writes nothing to D1 or KV
+- [x] A refused request writes nothing to D1 or KV (requests that arrive together and only then pass the limit still raise the D1 count, never KV)
 - [x] Two IPv6 addresses in one /64 share a limit; two in different /64s don't
 - [x] A request without Cloudflare's address header counts only against the instance limit
 - [x] Registration works again on the next UTC day
