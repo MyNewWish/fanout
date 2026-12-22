@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ApiError, Page, PostDetail, PostSummary, Settings } from "../../shared/api";
 import type { Media } from "../../shared/domain";
+import { encodeBase64Url } from "../crypto";
 import type { Env } from "../env";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
@@ -167,6 +168,39 @@ describe("signed links", () => {
 
     expect(forged.status).toBe(403);
     expect(expired.status).toBe(403);
+  });
+});
+
+describe("without ENCRYPTION_KEY", () => {
+  /** A signature made with the key an unset secret used to give: the text "undefined", or nothing. */
+  async function forgeSignature(purpose: string, payload: string, secret: string): Promise<string> {
+    const encoder = new TextEncoder();
+    const raw = await crypto.subtle.digest("SHA-256", encoder.encode(`fanout:${purpose}:${secret}`));
+    const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return encodeBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
+  }
+
+  it.each([undefined, ""])("refuses forged links and upload URLs when it is %j", async (encryptionKey) => {
+    const media = await uploadMedia("image/jpeg");
+    const objectsBefore = world.env.MEDIA.objects.size;
+    Object.assign(world.env, { ENCRYPTION_KEY: encryptionKey });
+    const expiresAt = Date.now() + 60_000;
+    const linkSignature = await forgeSignature("media-link", `${media.id}.${expiresAt}`, String(encryptionKey));
+    const grant = ["med_forged", "image/png", 4, "a.png", expiresAt, "owner@example.com", "client", "Forged"];
+    const query = new URLSearchParams({ type: "image/png", size: "4", name: "a.png", exp: String(expiresAt), email: "owner@example.com", client: "client", clientName: "Forged" });
+    query.set("sig", await forgeSignature("upload-link", JSON.stringify(grant), String(encryptionKey)));
+
+    const read = await fetchAsStranger(`${ORIGIN}/media/${media.id}?exp=${expiresAt}&sig=${linkSignature}`);
+    const write = await worker.fetch(
+      new Request(`${ORIGIN}/media/uploads/med_forged?${query}`, { method: "PUT", headers: { "content-type": "image/png", "content-length": "4" }, body: createBytes(4) }),
+      world.env,
+      createFakeContext(),
+    );
+
+    expect(read.status).toBe(403);
+    expect(write.status).toBe(400);
+    expect(((await write.json()) as ApiError).error.message).toContain("invalid or has expired");
+    expect(world.env.MEDIA.objects.size).toBe(objectsBefore);
   });
 });
 

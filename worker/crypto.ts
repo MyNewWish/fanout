@@ -36,8 +36,9 @@ export async function hashSha256(text: string): Promise<string> {
 
 const keyCache = new Map<string, Promise<CryptoKey>>();
 
-/** A key for one purpose, derived from the secret. */
-function deriveKey(secret: string, purpose: string, usage: "aes" | "hmac"): Promise<CryptoKey> {
+/** A key for one purpose, derived from the secret. Throws without a secret: anyone could derive that key too. */
+function deriveKey(secret: string | undefined, purpose: string, usage: "aes" | "hmac"): Promise<CryptoKey> {
+  if (!secret) throw new Error("ENCRYPTION_KEY isn't set.");
   const cacheKey = `${purpose}:${usage}:${secret}`;
   let key = keyCache.get(cacheKey);
   if (!key) {
@@ -86,10 +87,10 @@ export async function signText(secret: string, purpose: string, payload: string)
   return encodeBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
 }
 
-/** Checks a signature from signText in constant time. */
+/** Checks a signature from signText in constant time; without a secret, no signature is valid. */
 export async function verifySignature(secret: string, purpose: string, payload: string, signature: string): Promise<boolean> {
-  const key = await deriveKey(secret, purpose, "hmac");
   try {
+    const key = await deriveKey(secret, purpose, "hmac");
     return await crypto.subtle.verify("HMAC", key, decodeBase64Url(signature), encoder.encode(payload));
   } catch {
     return false;

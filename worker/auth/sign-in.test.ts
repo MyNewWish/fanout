@@ -118,14 +118,19 @@ describe("signing in", () => {
     expect(replay.headers.get("set-cookie")).toBeNull();
   });
 
-  it("returns to the page that asked for sign-in, but never to another site", async () => {
+  it("returns to the page that asked for sign-in", async () => {
     const env = withGitHubSignIn(createFakeEnv());
 
     const local = await signIn(env, network, { provider: "github", email: "owner@example.com", returnTo: "/posts?status=failed" });
-    const foreign = await signIn(env, network, { provider: "github", email: "owner@example.com", returnTo: "//evil.example/x" });
 
     expect(local.response.headers.get("location")).toBe("/posts?status=failed");
-    expect(foreign.response.headers.get("location")).toBe("/");
+  });
+
+  it.each(["https://evil.example", "//evil.example/x", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "/\r\\evil.example", "//["])("never returns to another site: %j", async (returnTo) => {
+    const { response } = await signIn(withGitHubSignIn(createFakeEnv()), network, { provider: "github", email: "owner@example.com", returnTo });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/");
   });
 });
 
