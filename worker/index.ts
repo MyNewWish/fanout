@@ -42,7 +42,8 @@ import { findOAuthServer } from "./mcp/oauth-server";
 export { AccountObject } from "./scheduler/account-object";
 export { DeliveryObject } from "./scheduler/delivery-object";
 
-const app = new Hono<AppEnv>();
+/** The Worker's routes. Exported so tests can list every route and check each is guarded. */
+export const app = new Hono<AppEnv>();
 
 app.use(addSecurityHeaders());
 app.use(async (c, next) => {
