@@ -51,9 +51,9 @@ async function authorizeClient(name = "Claude"): Promise<{ accessToken: string; 
     state: "st4te",
     resource: `${ORIGIN}/mcp`,
   });
-  const authorize = await send(`/authorize?${query}`);
-  const page = new URL(authorize.headers.get("location")!, ORIGIN);
   const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
+  const authorize = await send(`/authorize?${query}`, { headers: { cookie } });
+  const page = new URL(authorize.headers.get("location")!, ORIGIN);
   const consent = await send("/api/mcp-consent", {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN, cookie: `${cookie}; ${readCookies(authorize)}` },
@@ -102,16 +102,47 @@ describe("authorising a client", () => {
     expect(server).toMatchObject({ authorization_endpoint: `${ORIGIN}/authorize`, registration_endpoint: `${ORIGIN}/oauth/register`, code_challenge_methods_supported: ["S256"] });
   });
 
-  it("sends the browser to the dashboard's approval page with what the page must show", async () => {
+  /** Registers a client and returns the address it opens in the browser to be approved. */
+  async function buildAuthorizePath(name: string): Promise<string> {
     const registration = await send("/oauth/register", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client_name: "Cursor <b>", redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }),
+      body: JSON.stringify({ client_name: name, redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }),
     });
     const { client_id } = (await registration.json()) as { client_id: string };
-    const query = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256", state: "s" });
+    return `/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256", state: "s" })}`;
+  }
 
-    const response = await send(`/authorize?${query}`);
+  it("asks a signed-out browser to sign in first, storing nothing, then brings it back to the approval page", async () => {
+    const authorizePath = await buildAuthorizePath("Cursor");
+    const kvWrites = vi.spyOn(world.env.OAUTH_KV, "put");
+
+    const signedOut = await send(authorizePath);
+    const signInPage = new URL(signedOut.headers.get("location")!, ORIGIN);
+    const writesWhileSignedOut = kvWrites.mock.calls.length;
+    const returnTo = signInPage.searchParams.get("returnTo")!;
+    const { response: signedIn, cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com", returnTo });
+    const approval = await send(signedIn.headers.get("location")!, { headers: { cookie } });
+
+    expect(signedOut.status).toBe(302);
+    expect(signInPage.pathname).toBe("/sign-in");
+    expect(signedOut.headers.getSetCookie()).toEqual([]);
+    expect(writesWhileSignedOut).toBe(0);
+    expect(signedIn.headers.get("location")).toBe(authorizePath);
+    expect(new URL(approval.headers.get("location")!, ORIGIN).pathname).toBe("/connect-client");
+  });
+
+  it("explains an invalid request without asking to sign in", async () => {
+    const response = await send("/authorize?response_type=code&client_id=unknown");
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Start connecting again from your AI app.");
+  });
+
+  it("sends the browser to the dashboard's approval page with what the page must show", async () => {
+    const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
+
+    const response = await send(await buildAuthorizePath("Cursor <b>"), { headers: { cookie } });
     const page = new URL(response.headers.get("location")!, ORIGIN);
     const shown = JSON.parse(Buffer.from(page.searchParams.get("client")!, "base64url").toString());
 
@@ -123,9 +154,7 @@ describe("authorising a client", () => {
 
   it("won't approve without the browser that opened the page", async () => {
     const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
-    const registration = await send("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "X", redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }) });
-    const { client_id } = (await registration.json()) as { client_id: string };
-    const authorize = await send(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256" })}`);
+    const authorize = await send(await buildAuthorizePath("X"), { headers: { cookie } });
     const handle = new URL(authorize.headers.get("location")!, ORIGIN).searchParams.get("handle");
 
     // Signed in, but without the consent cookie /authorize set.

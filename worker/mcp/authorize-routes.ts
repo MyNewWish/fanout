@@ -2,8 +2,8 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Approving an MCP client. GET /authorize checks the client's request, binds a consent handle to this
- * browser, and sends the user to the dashboard's approval page (which signs them in first if needed).
+ * Approving an MCP client. GET /authorize checks the client's request, has the user sign in first if
+ * needed, binds a consent handle to this browser, and sends the user to the dashboard's approval page.
  * That page posts the decision to /api/mcp-consent, and the browser goes back to the client.
  * /api/mcp-clients lists approved clients and revokes them.
  */
@@ -13,6 +13,7 @@ import type { McpClient, McpConsentRequest } from "../../shared/api";
 import type { McpClientId } from "../../shared/domain";
 import { recordActivity } from "../activity/activity-log";
 import { parseEmailList } from "../auth/allowlist";
+import { readSessionEmail } from "../auth/sessions";
 import { encodeBase64Url } from "../crypto";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
@@ -21,6 +22,8 @@ import { toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-ser
 
 /** The dashboard page that asks for approval. */
 export const CONSENT_PAGE_PATH = "/connect-client";
+/** The dashboard's sign-in page; its returnTo is where to go afterwards. */
+const SIGN_IN_PAGE_PATH = "/sign-in";
 
 function readHelpers(c: Context<AppEnv>): OAuthHelpers {
   const helpers = c.env.OAUTH_PROVIDER;
@@ -40,6 +43,11 @@ authorizeRoutes.get("/authorize", async (c) => {
   const helpers = readHelpers(c);
   try {
     const request = await helpers.parseAuthRequest(c.req.raw);
+    // Beginning consent writes to KV, so a stranger mustn't get that far: sign in first, then come back here.
+    if (!(await readSessionEmail(c))) {
+      const { pathname, search } = new URL(c.req.url);
+      return c.redirect(`${SIGN_IN_PAGE_PATH}?${new URLSearchParams({ returnTo: `${pathname}${search}` })}`, 302);
+    }
     const details = await helpers.describeConsent(request);
     const consent = await helpers.beginConsent(request);
     // What the page shows. Every string came from the client; React escapes it.

@@ -76,10 +76,10 @@ async function startClientApproval(name: string) {
   });
   const { client_id: clientId } = (await registration.json()) as { client_id: string };
   const query = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT_URI, code_challenge: await createPkceChallenge(createRandomToken()), code_challenge_method: "S256", state: "s" });
-  const authorize = await send(`/authorize?${query}`);
+  const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
+  const authorize = await send(`/authorize?${query}`, { headers: { cookie } });
   const handle = new URL(authorize.headers.get("location")!, ORIGIN).searchParams.get("handle");
   const consentCookie = authorize.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
   return {
     clientId,
     decide: (decision: "approve" | "deny") =>
