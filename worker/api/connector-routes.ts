@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { recordAccountsConnected, recordActivity } from "../activity/activity-log";
 import type { ConnectorDetail, ConnectorSummary } from "../../shared/api";
 import type { FieldValues } from "../../shared/connector-data";
+import type { ConnectorId } from "../../shared/domain";
 import { countAccountsByConnector, saveConnectedAccounts, toAccountSummary } from "../accounts/account-store";
 import { deleteConnectorApp, listSavedAppConnectorIds, mergeAppValues, readConnectorApp, toAppView, writeConnectorApp } from "../accounts/connector-app-store";
 import { createPkceChallenge, createRandomToken } from "../crypto";
@@ -18,6 +19,14 @@ import { findConnector, CONNECTORS } from "../connectors/registry";
 
 /** How long a connect sign-in may take before its state expires. */
 const CONNECT_STATE_LIFETIME_MS = 15 * 60_000;
+
+/** What a connect sign-in remembers, in D1, between start and callback. */
+export interface ConnectState {
+  connectorId: ConnectorId;
+  codeVerifier: string | null;
+  /** Who started it: only they can finish it. */
+  email: string;
+}
 
 /** A Connector in the grid. */
 function toConnectorSummary(connector: AnyConnector, accountCount: number, isAppSaved: boolean): ConnectorSummary {
@@ -106,8 +115,9 @@ connectorRoutes.post("/:connectorId/connect", async (c) => {
     const state = createRandomToken();
     const codeVerifier = connector.connect.pkce === "none" ? null : createRandomToken(48);
     const codeChallenge = codeVerifier ? await createPkceChallenge(codeVerifier, connector.connect.pkce === "s256_hex" ? "hex" : "base64url") : null;
+    const connectState: ConnectState = { connectorId: connector.id, codeVerifier, email: c.get("email") };
     await c.env.DB.prepare("INSERT INTO oauth_states (state, kind, data, expires_at) VALUES (?, 'connect', ?, ?)")
-      .bind(state, JSON.stringify({ connectorId: connector.id, codeVerifier }), Date.now() + CONNECT_STATE_LIFETIME_MS)
+      .bind(state, JSON.stringify(connectState), Date.now() + CONNECT_STATE_LIFETIME_MS)
       .run();
     const redirectUri = buildCallbackUrl(new URL(c.req.url).origin, connector);
     return c.json({ redirectUrl: connector.connect.buildAuthorizeUrl({ app, redirectUri, state, codeChallenge }) });

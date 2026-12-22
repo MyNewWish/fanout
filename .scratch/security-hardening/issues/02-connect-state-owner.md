@@ -6,10 +6,10 @@ Spec: `../spec.md` (section "Connect state records who started it"; user stories
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A second allowed user can't finish the first one's connection, and no Account is saved
-- [ ] The person who started it can still connect, and a state still works only once
-- [ ] A state saved before the upgrade, with no email, is refused
-- [ ] A browser without a session is still sent to sign in, and connects nothing
-- [ ] Each regression test is seen to fail on the old code first; `npm run check` passes
+- [x] A second allowed user can't finish the first one's connection, and no Account is saved
+- [x] The person who started it can still connect, and a state still works only once
+- [x] A state saved before the upgrade, with no email, is refused
+- [x] A browser without a session is still sent to sign in, and connects nothing
+- [x] Each regression test is seen to fail on the old code first; `npm run check` passes
