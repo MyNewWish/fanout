@@ -23,4 +23,6 @@ Every problem is also logged in Workers Logs, prefixed with `fanout config:`, on
 
 When the sign-in app is rejected, the log also has GitHub's or Google's own error code; see [Troubleshooting](troubleshooting.md#sign-in-fails).
 
+**AI client registration** has fixed daily limits, with nothing to configure: 10 a day from one address and 100 a day in all, counted per UTC day. See [Troubleshooting](troubleshooting.md#an-ai-client-cant-register).
+
 `ENCRYPTION_KEY`: the setup page offers a key made in your browser, with a **Copy** button. `npm run generate-key` (any OS) or `openssl rand -base64 32` make one too.

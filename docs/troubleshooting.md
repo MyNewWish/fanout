@@ -32,6 +32,13 @@ See [the decision](adr/0001-connector-name-and-fresh-deployment.md).
 
 The sign-in page says when GitHub or Google rejected the sign-in app, and names the two variables to check. Workers Logs has the provider's own error code, such as `incorrect_client_credentials` (wrong secret) or `redirect_uri_mismatch` (the callback URL in the app doesn't match the one on the setup page).
 
+## An AI client can't register
+
+- **"Too many AI clients registered with this Fanout today"** (status 429): anyone can reach the registration address, because MCP clients register before you sign in, so Fanout accepts 10 registrations a day from one address and 100 a day in all. This keeps a stranger from using up the 1,000 KV writes a day of Cloudflare's Free plan. The count starts again at midnight UTC.
+- **What keeps working**: clients you already approved, and clients that identify themselves by a metadata document instead of registering.
+- **Who is registering**: Workers Logs has one line on a day when the limit of 100 is reached. Fanout stores no readable addresses, only a keyed hash for up to about two days.
+- **A flood of requests**: refused requests write nothing, but they still count as Worker requests and database reads, which have daily limits of their own on the Free plan. If your Fanout is on your own domain, a Cloudflare [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) for `/oauth/register` stops them before they reach the Worker.
+
 ## `ENCRYPTION_KEY` changed
 
 If saved logins can't be read any more, `ENCRYPTION_KEY` changed. Putting the previous key back fixes everything. Otherwise, keep the new key and reconnect each Account and save each Connector App again.

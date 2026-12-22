@@ -73,7 +73,7 @@ describe("the Worker", () => {
 
     await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
     expect(readTableNames(env.DB)).toContain("settings");
   });
 
@@ -85,7 +85,7 @@ describe("the Worker", () => {
     const response = await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
 
     expect(response.status).toBe(200);
-    expect(readAppliedMigrations(env.DB).at(-1)).toBe("0009_activity.sql");
+    expect(readAppliedMigrations(env.DB).at(-1)).toBe("0010_client_registrations.sql");
     expect(readTableNames(env.DB)).toContain("activity");
   });
 
@@ -112,7 +112,7 @@ describe("the Worker", () => {
     const responses = await Promise.all(requests);
 
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
   });
 
   it("refuses a Fanout v2 database and says to delete it", async () => {
@@ -140,7 +140,7 @@ describe("the Worker", () => {
       error: { code: "internal", message: "The database isn't ready. Try again in a moment.", field: null },
     });
     expect(next.status).toBe(200);
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
   });
 
   it("applies migrations from the cron safety net too", async () => {
@@ -151,6 +151,6 @@ describe("the Worker", () => {
 
     await worker.scheduled(cron, env);
 
-    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql"]);
+    expect(readAppliedMigrations(env.DB)).toEqual(["0001_initial.sql", "0002_sign_in.sql", "0003_accounts.sql", "0004_posts.sql", "0005_media.sql", "0006_retries.sql", "0007_budgets.sql", "0008_mcp.sql", "0009_activity.sql", "0010_client_registrations.sql"]);
   });
 });

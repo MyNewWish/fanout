@@ -18,6 +18,7 @@ import { sweepMedia } from "./media/media-cleanup";
 import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
 import { mcpApiHandler } from "./mcp/mcp-handler";
 import { findOAuthServer } from "./mcp/oauth-server";
+import { deleteOldRegistrationCounts, limitRegistration } from "./mcp/registration-limit";
 import { createEmailNotifier } from "./notifications/email-notifier";
 import { sendNotificationEmails } from "./notifications/send-notifications";
 import { rearmLostDeliveries } from "./scheduler/run-delivery";
@@ -30,8 +31,10 @@ export { DeliveryObject } from "./scheduler/delivery-object";
  * OAuth provider, which serves discovery, tokens and /mcp, and hands everything else to the app.
  */
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    return findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    // Before the provider, which would write the new client to KV; its own registration hook gets no Env.
+    const refusal = await limitRegistration(request, env);
+    return refusal ?? findOAuthServer(new URL(request.url).origin, app, mcpApiHandler).fetch(request, env, ctx);
   },
   async scheduled(_controller, env) {
     // The key check reads the settings table, so migrate first when there is a database at all.
@@ -46,6 +49,7 @@ export default {
     await deleteExpiredSessions(env.DB, now);
     await deleteExpiredIdempotencyKeys(env.DB, now);
     await deleteOldActivity(env.DB, now);
+    await deleteOldRegistrationCounts(env.DB, now);
     if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);
     if (canDecrypt) await keepLoginsAlive(env, now);
