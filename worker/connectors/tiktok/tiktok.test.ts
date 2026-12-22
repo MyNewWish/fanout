@@ -82,6 +82,17 @@ describe("TikTok specifics", () => {
     await expect(connecting).rejects.toThrow("TikTok is missing a permission. Reconnect the account and approve every one.");
   });
 
+  it("says the TikTok account must be private while the app is unaudited", async () => {
+    const { network, ctx } = createContext();
+    network.on(TIKTOK_INIT, () =>
+      Response.json({ data: {}, error: { code: "unaudited_client_can_only_post_to_private_accounts", message: "Please review our integration guidelines." } }, { status: 403 }),
+    );
+
+    const result = await publish(ctx, { text: "Shaping rye", media: [createTestMedia({ type: "video/mp4" })], options: { privacyLevel: "SELF_ONLY" } });
+
+    expect(result).toMatchObject({ kind: "error", isRetryable: false, message: expect.stringContaining("Private account") });
+  });
+
   it("cuts videos the way TikTok counts chunks", () => {
     expect(planChunks(15 * MB)).toEqual({ chunkBytes: 15 * MB, chunkCount: 1 });
     expect(planChunks(35 * MB)).toEqual({ chunkBytes: 10 * MB, chunkCount: 3 });

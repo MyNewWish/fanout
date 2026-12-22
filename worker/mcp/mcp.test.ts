@@ -430,4 +430,32 @@ describe("Activity", () => {
     expect(url).not.toBe(upload.uploadUrl);
     expect(response.status).toBe(400);
   });
+
+  it("refuses an upload URL whose size was changed, so a client can't send more than it asked for", async () => {
+    const { accessToken } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+    const upload = (await callTool<{ uploadUrl: string }>(client, "create_media_upload", { filename: "a.png", contentType: "image/png", sizeBytes: 4 })).value as { uploadUrl: string };
+    const url = upload.uploadUrl.replace("size=4", "size=4096");
+
+    const response = await worker.fetch(new Request(url, { method: "PUT", headers: { "content-type": "image/png", "content-length": "4096" }, body: new Uint8Array(4096) }), world.env, createFakeContext());
+
+    expect(url).not.toBe(upload.uploadUrl);
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses an upload URL after its hour is up", async () => {
+    const { accessToken } = await authorizeClient("Claude");
+    const client = await connectMcp(accessToken);
+    const upload = (await callTool<{ uploadUrl: string; headers: Record<string, string> }>(client, "create_media_upload", { filename: "a.png", contentType: "image/png", sizeBytes: 4 })).value as {
+      uploadUrl: string;
+      headers: Record<string, string>;
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+
+    const response = await worker.fetch(new Request(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: new Uint8Array(4) }), world.env, createFakeContext());
+    vi.useRealTimers();
+
+    expect(response.status).toBe(400);
+  });
 });
