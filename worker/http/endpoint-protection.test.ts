@@ -6,7 +6,8 @@
 // this file, and the refusals of the connect callback.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary } from "../../shared/api";
-import worker, { app } from "../index";
+import { app } from "../app";
+import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
 import { createFakeX } from "../testing/fake-x";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
