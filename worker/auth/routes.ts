@@ -25,10 +25,16 @@ interface SignInState {
   returnTo: string;
 }
 
-/** A path on this site to return to after sign-in; anything else becomes "/". */
+/** Stands in for this site's origin when resolving a path; `.invalid` never names a real site. */
+const LOCAL_BASE = "https://fanout.invalid";
+
+/**
+ * A path on this site to return to after sign-in; anything else becomes "/". Resolved as a browser would,
+ * since browsers read "\\" as "/" and drop tabs and new lines: "/<tab>/evil.example" leaves the site.
+ */
 function toLocalPath(value: string | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  return value;
+  if (!value?.startsWith("/") || /[\u0000-\u001f\u007f]/.test(value)) return "/";
+  return URL.canParse(value, LOCAL_BASE) && new URL(value, LOCAL_BASE).origin === LOCAL_BASE ? value : "/";
 }
 
 function isSignInProvider(value: string): value is SignInProvider {
