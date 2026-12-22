@@ -124,7 +124,7 @@ I run Fanout on my own Cloudflare account, usually on the Free plan. A security 
 
 ### Data and docs
 
-- One new numbered migration adds both tables and fills the approver table. Released migrations aren't edited.
+- Two new numbered migrations, one per ticket: one adds the registration counters, the other adds and fills the approver table. Released migrations aren't edited.
 - The configuration and troubleshooting docs cover the registration limit, what happens when an email is removed, and Cloudflare's own protections for floods of requests.
 
 ## Testing Decisions
@@ -151,6 +151,6 @@ I run Fanout on my own Cloudflare account, usually on the Free plan. A security 
 
 ## Further Notes
 
-- The four parts are independent and can be separate tickets: sign-in and connect state, approval page and registration limit, removed emails, and upload links. The approval page relies on the sign-in page's return path, so build the first part first.
+- The work is split into six tickets in `issues/`. Only 03 (approval after sign-in) is blocked, by 01 (sign-in state). The others can be built in any order; 04 and 05 each add a migration, so the one merged second takes the next number.
 - The limits of 10 and 100 are estimates: well above normal use, and about a tenth of KV's daily writes on the Free plan. They can change without a migration.
 - "Upload link" and "approval" follow the wording already used in the code and dashboard. No glossary change is needed.
