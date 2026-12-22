@@ -6,11 +6,11 @@ Spec: `../spec.md` (section "Upload links"; user stories 28 to 32).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A link is refused after its email leaves the Allowlist, and after its client is revoked
-- [ ] A refused upload stores no file and no Media row, and records no Activity entry
-- [ ] The refusal reads the same as for an expired link
-- [ ] A forged or expired link makes no KV call
-- [ ] An approved client's link still works, once
-- [ ] Each regression test is seen to fail on the old code first; `npm run check` passes
+- [x] A link is refused after its email leaves the Allowlist, and after its client is revoked
+- [x] A refused upload stores no file and no Media row, and records no Activity entry
+- [x] The refusal reads the same as for an expired link
+- [x] A forged or expired link makes no KV call
+- [x] An approved client's link still works, once
+- [x] Each regression test is seen to fail on the old code first; `npm run check` passes

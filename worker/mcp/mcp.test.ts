@@ -6,7 +6,9 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
+import type { MediaId } from "../../shared/domain";
 import worker from "../index";
+import { createUploadLink } from "../media/media-links";
 import { answerBluesky } from "../testing/fake-bluesky";
 import { createFakeContext } from "../testing/fake-env";
 import { approveMcpClient, CLIENT_REDIRECT_URI as REDIRECT_URI, registerMcpClient } from "../testing/mcp-client";
@@ -246,6 +248,92 @@ describe("approved clients", () => {
     const response = await send("/mcp", { method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe("an upload URL already handed out", () => {
+  interface Upload {
+    uploadUrl: string;
+    headers: Record<string, string>;
+  }
+
+  /** A client's upload URL for a 4-byte image. */
+  async function askForUpload(accessToken: string): Promise<Upload> {
+    const client = await connectMcp(accessToken);
+    return (await callTool<Upload>(client, "create_media_upload", { filename: "a.png", contentType: "image/png", sizeBytes: 4 })).value as Upload;
+  }
+
+  function put(uploadUrl: string): Promise<Response> {
+    return worker.fetch(new Request(uploadUrl, { method: "PUT", headers: { "content-type": "image/png", "content-length": "4" }, body: new Uint8Array(4) }), world.env, createFakeContext());
+  }
+
+  /** What an expired URL is answered with; every refusal must read the same. */
+  async function readExpiredRefusal(uploadUrl: string): Promise<{ status: number; body: unknown }> {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
+    const response = await put(uploadUrl);
+    vi.useRealTimers();
+    return { status: response.status, body: await response.json() };
+  }
+
+  function readTraces() {
+    return { files: world.env.MEDIA.objects.size, media: world.env.DB.rows("SELECT id FROM media"), uploads: world.env.DB.rows("SELECT id FROM activity WHERE action = 'media_upload'") };
+  }
+
+  it.each<[string, (clientId: string) => Promise<void> | void]>([
+    ["its email leaves the allowlist", () => void (world.env.ALLOWED_EMAILS = "someone-else@example.com")],
+    [
+      "its client is revoked, though another person approved the same one",
+      async (clientId) => {
+        world.env.ALLOWED_EMAILS = "owner@example.com, friend@example.com";
+        await approveMcpClient(world.env, world.network, clientId, "friend@example.com");
+        const { body: clients } = await world.call<McpClient[]>("GET", "/api/mcp-clients");
+        await world.call("DELETE", `/api/mcp-clients/${clients.find((client) => client.authorizedByEmail === "owner@example.com")!.id}`);
+      },
+    ],
+  ])("is refused like an expired one, leaving no trace, once %s", async (_case, removeAccess) => {
+    const { accessToken, clientId } = await authorizeClient();
+    const { uploadUrl } = await askForUpload(accessToken);
+    const expired = await readExpiredRefusal(uploadUrl);
+    await removeAccess(clientId);
+
+    const response = await put(uploadUrl);
+
+    expect({ status: response.status, body: await response.json() }).toEqual(expired);
+    expect(readTraces()).toEqual({ files: 0, media: [], uploads: [] });
+  });
+
+  it("still works, once, when another client is revoked", async () => {
+    const { uploadUrl } = await askForUpload((await authorizeClient("Claude")).accessToken);
+    await authorizeClient("Cursor");
+    const { body: clients } = await world.call<McpClient[]>("GET", "/api/mcp-clients");
+    await world.call("DELETE", `/api/mcp-clients/${clients.find((client) => client.name === "Cursor")!.id}`);
+
+    expect((await put(uploadUrl)).status).toBe(200);
+    expect((await put(uploadUrl)).status).toBe(409);
+  });
+
+  it("makes no KV call when it is forged, has expired or its email isn't allowed", async () => {
+    const { uploadUrl } = await askForUpload((await authorizeClient()).accessToken);
+    const calls = (["get", "getWithMetadata", "put", "list", "delete"] as const).map((method) => vi.spyOn(world.env.OAUTH_KV, method));
+
+    const forged = await put(uploadUrl.replace("name=a.png", "name=b.png"));
+    const expired = await readExpiredRefusal(uploadUrl);
+    world.env.ALLOWED_EMAILS = "someone-else@example.com";
+    const removed = await put(uploadUrl);
+
+    expect([forged.status, expired.status, removed.status]).toEqual([400, 400, 400]);
+    for (const call of calls) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("needs only an allowed email when it names no client", async () => {
+    const buildUrl = (mediaId: string) =>
+      createUploadLink(world.env.ENCRYPTION_KEY, ORIGIN, { mediaId: mediaId as MediaId, type: "image/png", sizeBytes: 4, filename: "a.png", expiresAt: Date.now() + 60_000, email: "owner@example.com", clientId: "", clientName: "" });
+    const allowed = await put(await buildUrl("med_one"));
+    world.env.ALLOWED_EMAILS = "someone-else@example.com";
+    const removed = await put(await buildUrl("med_two"));
+
+    expect(allowed.status).toBe(200);
+    expect(removed.status).toBe(400);
   });
 });
 

@@ -72,6 +72,12 @@ export function findOAuthServer(origin: string, app: Handler, mcp: Handler): OAu
   return provider;
 }
 
+/** The library's helpers, which it adds to the Env of every request it passes on. */
+export function readOAuthHelpers(env: Env): OAuthHelpers {
+  if (!env.OAUTH_PROVIDER) throw new Error("OAUTH_PROVIDER is missing: requests must pass through the OAuth provider.");
+  return env.OAUTH_PROVIDER;
+}
+
 /** The library's helpers for the cron, where no request brings them in env.OAUTH_PROVIDER. */
 export function createCronOAuthHelpers(env: Env, app: Handler, mcp: Handler): OAuthHelpers {
   // Listing and revoking grants doesn't depend on the origin, and a cron run doesn't know it.

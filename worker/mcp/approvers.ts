@@ -2,7 +2,7 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Which emails have approved AI clients, and revoking those clients once an email leaves the Allowlist.
+ * Which emails have approved which AI clients, and revoking those clients once an email leaves the Allowlist.
  * Access is refused at once by the checks on every request; this makes sure it doesn't come back if the
  * email is ever allowed again.
  */
@@ -12,6 +12,12 @@ import { listAllGrants, toGrantUserId } from "./oauth-server";
 /** Notes that an email approves a client. Call before creating the grant, so none goes untracked. */
 export async function recordApprover(db: D1Database, email: string): Promise<void> {
   await db.prepare("INSERT INTO mcp_approvers (email) VALUES (?) ON CONFLICT (email) DO NOTHING").bind(email).run();
+}
+
+/** Whether an email's approval of a client still stands. Reads KV. */
+export async function isClientApproved(helpers: OAuthHelpers, email: string, clientId: string): Promise<boolean> {
+  const grants = await listAllGrants(helpers, await toGrantUserId(email));
+  return grants.some((grant) => grant.clientId === clientId);
 }
 
 /**
