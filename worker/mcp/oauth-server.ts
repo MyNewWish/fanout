@@ -10,7 +10,7 @@
  * The issuer and resource are the Worker's own URL, which differs per deployment, so one provider is
  * made per origin the Worker is reached at.
  */
-import { getOAuthApi, OAuthProvider, type OAuthHelpers, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
+import { getOAuthApi, OAuthProvider, type GrantSummary, type OAuthHelpers, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import { hashSha256 } from "../crypto";
 import type { Env } from "../env";
 
@@ -76,4 +76,16 @@ export function findOAuthServer(origin: string, app: Handler, mcp: Handler): OAu
 export function createCronOAuthHelpers(env: Env, app: Handler, mcp: Handler): OAuthHelpers {
   // Listing and revoking grants doesn't depend on the origin, and a cron run doesn't know it.
   return getOAuthApi(buildProviderOptions("https://fanout.invalid", app, mcp), env);
+}
+
+/** Every grant of one user, from all pages. */
+export async function listAllGrants(helpers: OAuthHelpers, userId: string): Promise<GrantSummary[]> {
+  const grants: GrantSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await helpers.listUserGrants(userId, { cursor });
+    grants.push(...page.items);
+    cursor = page.cursor;
+  } while (cursor);
+  return grants;
 }

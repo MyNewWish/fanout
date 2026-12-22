@@ -111,7 +111,7 @@ I run Fanout on my own Cloudflare account, usually on the Free plan. A security 
 
 - KV stores approvals under a hash of the email, so Fanout can't list them for an email it no longer knows. A new D1 table records each email that has approved an AI client. Approving a client writes to it before the grant is created, so a failure can't leave an untracked grant.
 - The migration fills it from the emails already recorded in AI client usage and in Activity entries for approvals. An approval that was never used and is older than the 90-day Activity retention can't be found this way; the release notes say so.
-- The cron compares recorded emails with the Allowlist. For each one no longer allowed, it revokes every grant, deletes the usage rows, and removes the recorded email last, so a failure is retried on the next run. Sessions of emails that aren't allowed are deleted in the same step.
+- The cron compares recorded emails with the Allowlist. For each one no longer allowed, it revokes every grant, deletes the usage rows, and removes the recorded email only on a run that finds no grants left. So a failure is retried, and a grant written back by an approval or token renewal under way is revoked on the next run. Sessions of emails that aren't allowed are deleted in the same step.
 - The step is skipped while the configuration checks report any problem with `ALLOWED_EMAILS`.
 - With nobody removed, it makes no KV calls. The cron gets the library's helpers for scheduled code, because the per-request helpers don't exist there.
 - Emails are compared trimmed and in lower case, as the Allowlist does.

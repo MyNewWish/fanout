@@ -19,7 +19,7 @@ import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
 import { recordApprover } from "./approvers";
-import { toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-server";
+import { listAllGrants, toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-server";
 
 /** The dashboard page that asks for approval. */
 export const CONSENT_PAGE_PATH = "/connect-client";
@@ -114,22 +114,17 @@ async function listClients(c: Context<AppEnv>): Promise<(McpClient & { userId: s
   const clients: (McpClient & { userId: string })[] = [];
   for (const email of parseEmailList(c.env.ALLOWED_EMAILS)) {
     const { results: usage } = await c.env.DB.prepare("SELECT client_id, last_used_at FROM mcp_client_usage WHERE email = ?").bind(email).all<{ client_id: string; last_used_at: number }>();
-    let cursor: string | undefined;
-    do {
-      const page = await helpers.listUserGrants(await toGrantUserId(email), { cursor });
-      for (const grant of page.items) {
-        clients.push({
-          id: grant.id as McpClientId,
-          name: (grant.metadata as Partial<McpGrantMetadata> | null)?.clientName ?? grant.clientId,
-          oauthClientId: grant.clientId,
-          authorizedByEmail: email,
-          createdAt: grant.createdAt * 1000,
-          lastUsedAt: usage.find((u) => u.client_id === grant.clientId)?.last_used_at ?? null,
-          userId: grant.userId,
-        });
-      }
-      cursor = page.cursor;
-    } while (cursor);
+    for (const grant of await listAllGrants(helpers, await toGrantUserId(email))) {
+      clients.push({
+        id: grant.id as McpClientId,
+        name: (grant.metadata as Partial<McpGrantMetadata> | null)?.clientName ?? grant.clientId,
+        oauthClientId: grant.clientId,
+        authorizedByEmail: email,
+        createdAt: grant.createdAt * 1000,
+        lastUsedAt: usage.find((u) => u.client_id === grant.clientId)?.last_used_at ?? null,
+        userId: grant.userId,
+      });
+    }
   }
   return clients.sort((a, b) => b.createdAt - a.createdAt);
 }

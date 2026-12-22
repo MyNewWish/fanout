@@ -10,6 +10,7 @@ import mediaSql from "../migrations/0005_media.sql";
 import retriesSql from "../migrations/0006_retries.sql";
 import budgetsSql from "../migrations/0007_budgets.sql";
 import mcpSql from "../migrations/0008_mcp.sql";
+import activitySql from "../migrations/0009_activity.sql";
 import { createFakeContext, createFakeEnv, type FakeD1 } from "./testing/fake-env";
 
 /** A fresh copy of the Worker module, as a new isolate would load it after a deploy. */
@@ -114,6 +115,21 @@ describe("the Worker", () => {
 
     expect(response.status).toBe(200);
     expect(env.DB.failNext).not.toBeNull();
+  });
+
+  it("finds who approved AI clients before the upgrade: those who used one, and those in Activity", async () => {
+    const worker = await loadWorker();
+    const env = createFakeEnv();
+    seedReleasedSchema(env.DB, [...V0_1_0_MIGRATIONS, ["0009_activity.sql", activitySql]]);
+    env.DB.sqlite.exec("INSERT INTO mcp_client_usage (email, client_id, last_used_at) VALUES ('used@example.com', 'c', 1), ('both@example.com', 'c', 1)");
+    const insertActivity = env.DB.sqlite.prepare("INSERT INTO activity (at, email, via, action, outcome) VALUES (1, ?, 'dashboard', ?, 'ok')");
+    insertActivity.run("both@example.com", "mcp_client_approve");
+    insertActivity.run("approved@example.com", "mcp_client_approve");
+    insertActivity.run("denied@example.com", "mcp_client_deny");
+
+    await worker.fetch(buildRequest("/api/setup"), env, createFakeContext());
+
+    expect(env.DB.rows("SELECT email FROM mcp_approvers ORDER BY email")).toEqual([{ email: "approved@example.com" }, { email: "both@example.com" }, { email: "used@example.com" }]);
   });
 
   it("runs each migration once when several isolates get their first request at the same time", async () => {

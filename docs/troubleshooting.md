@@ -34,10 +34,10 @@ The sign-in page says when GitHub or Google rejected the sign-in app, and names 
 
 ## Someone's email was removed from `ALLOWED_EMAILS`
 
-- **At once**: their browser and the AI clients they approved are refused on the next request.
+- **At once**: their browser and the AI clients they approved are refused on the next request. Only an upload link an AI client already has still works, until it expires.
 - **Within about 15 minutes**: the cron ends their sessions and revokes those AI clients for good, so adding the email back needs a new sign-in and new approvals. If the email is added back before the cron runs, both keep working.
 - **What stays**: their Posts, the Accounts they connected, and their Activity for its usual 90 days.
-- **Upgrading**: AI clients approved before this clean-up existed are covered if they were ever used, or were approved in the last 90 days. One that was neither can't be found once its email is removed: it stays refused, but would work again if the email were added back. Revoke it under **Settings** before removing the email.
+- **Upgrading**: AI clients approved before this clean-up existed are covered if they were ever used, or if **Activity** still shows their approval. One that was neither can't be found once its email is removed: it stays refused, but would work again if the email were added back. Revoke it under **Settings** before removing the email.
 - **When nothing is removed**: while `ALLOWED_EMAILS` is missing or has a configuration problem, the clean-up is skipped, so a typing mistake doesn't disconnect anyone. A valid list that leaves someone out does remove them.
 
 ## An AI client can't register

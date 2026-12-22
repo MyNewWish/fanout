@@ -10,13 +10,13 @@ import { deleteOldActivity } from "./activity/activity-log";
 import { keepLoginsAlive } from "./accounts/token-refresh";
 import { app } from "./app";
 import { parseEmailList } from "./auth/allowlist";
-import { deleteExpiredSessions, deleteRemovedSessions } from "./auth/sessions";
+import { deleteExpiredSessions, deleteSessionsOfRemovedEmails } from "./auth/sessions";
 import { checkConfiguration, logConfigurationProblems } from "./config/configuration-checks";
 import { isKeyMismatch } from "./config/key-check";
 import { ensureMigrated } from "./db/migrate";
 import type { Env } from "./env";
 import { sweepMedia } from "./media/media-cleanup";
-import { revokeRemovedApprovers } from "./mcp/approvers";
+import { revokeClientsOfRemovedEmails } from "./mcp/approvers";
 import { deleteExpiredIdempotencyKeys } from "./mcp/tool-handlers";
 import { mcpApiHandler } from "./mcp/mcp-handler";
 import { createCronOAuthHelpers, findOAuthServer } from "./mcp/oauth-server";
@@ -55,8 +55,10 @@ export default {
     // A mistyped Allowlist must not disconnect everyone.
     if (!problems.some((problem) => problem.variable === "ALLOWED_EMAILS")) {
       const allowedEmails = parseEmailList(env.ALLOWED_EMAILS);
-      await deleteRemovedSessions(env.DB, allowedEmails);
-      await revokeRemovedApprovers(env.DB, createCronOAuthHelpers(env, app, mcpApiHandler), allowedEmails);
+      const signedOutEmails = await deleteSessionsOfRemovedEmails(env.DB, allowedEmails);
+      const revokedEmails = await revokeClientsOfRemovedEmails(env.DB, createCronOAuthHelpers(env, app, mcpApiHandler), allowedEmails);
+      const removedCount = new Set([...signedOutEmails, ...revokedEmails]).size;
+      if (removedCount > 0) console.log(`Ended the sessions and AI clients of emails no longer in ALLOWED_EMAILS: ${removedCount} cleaned up.`);
     }
     if (canDecrypt) await rearmLostDeliveries(env, now);
     await sweepMedia(env, now);

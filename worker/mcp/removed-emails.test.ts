@@ -3,7 +3,6 @@
 
 // What the cron does after an email leaves the Allowlist, through the Worker (seam 1).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import mcpApproversSql from "../../migrations/0011_mcp_approvers.sql";
 import worker from "../index";
 import { createFakeContext } from "../testing/fake-env";
 import type { FakeKV } from "../testing/fake-kv";
@@ -54,9 +53,12 @@ describe("after an email leaves the allowlist", () => {
     world.env.ALLOWED_EMAILS = OWNER;
 
     await runCron();
+    const afterOneRun = { grants: countGrants(), sessions: readEmails("sessions") };
+    await runCron();
     const left = { grants: countGrants(), usage: readEmails("mcp_client_usage"), approvers: readEmails("mcp_approvers"), sessions: readEmails("sessions") };
     world.env.ALLOWED_EMAILS = `${OWNER}, ${FRIEND}`;
 
+    expect(afterOneRun).toEqual({ grants: 0, sessions: [OWNER] });
     expect(left).toEqual({ grants: 0, usage: [], approvers: [], sessions: [OWNER] });
     expect(await callMcp(world.env, friend.accessToken)).toBe(401);
     expect(await isSignedIn(friend.cookie)).toBe(false);
@@ -83,6 +85,22 @@ describe("after an email leaves the allowlist", () => {
     expect(await isSignedIn(friend.cookie)).toBe(false);
   });
 
+  it("an approval written back during the clean-up is revoked by the next run", async () => {
+    await approveNewClient(FRIEND);
+    world.env.ALLOWED_EMAILS = OWNER;
+    const { entries } = world.env.OAUTH_KV as unknown as FakeKV;
+    const [key, grant] = [...entries].find(([name]) => name.startsWith("grant:"))!;
+    await runCron();
+    // As a token renewal that read the grant before it was revoked would do.
+    entries.set(key, grant);
+
+    await runCron();
+    await runCron();
+
+    expect(countGrants()).toBe(0);
+    expect(readEmails("mcp_approvers")).toEqual([]);
+  });
+
   it("their Activity stays", async () => {
     await approveNewClient(FRIEND);
     world.env.ALLOWED_EMAILS = OWNER;
@@ -95,13 +113,16 @@ describe("after an email leaves the allowlist", () => {
     expect(readActivity()).toEqual(before);
   });
 
-  it("the shared Accounts stay", async () => {
-    await world.connectBluesky("rye.bsky.social");
+  it("their Posts and the Accounts they connected stay", async () => {
+    const account = await world.connectBluesky("rye.bsky.social");
+    await world.call("POST", "/api/posts", { text: "A draft", accountIds: [account.id], schedule: { kind: "draft" } });
+    // The harness signed in as the owner, so here the owner is the one removed.
     world.env.ALLOWED_EMAILS = FRIEND;
 
     await runCron();
 
     expect(world.env.DB.rows("SELECT id FROM accounts")).toHaveLength(1);
+    expect(world.env.DB.rows("SELECT id FROM posts")).toHaveLength(1);
   });
 
   it("the log says how many were cleaned up, not which", async () => {
@@ -112,7 +133,7 @@ describe("after an email leaves the allowlist", () => {
 
     await runCron();
 
-    expect(lines.filter((line) => line.includes("Revoked the AI clients of 1 email"))).toHaveLength(1);
+    expect(lines.filter((line) => line.includes("ALLOWED_EMAILS: 1 cleaned up"))).toHaveLength(1);
     expect(lines.join()).not.toContain(FRIEND);
   });
 
@@ -126,6 +147,9 @@ describe("after an email leaves the allowlist", () => {
     // The run itself goes on: a KV outage mustn't stop Posts from publishing.
     await runCron();
     const afterFailure = { grants: countGrants() > 0, approvers: readEmails("mcp_approvers") };
+    await runCron();
+
+    // Everything is revoked by now; one more run makes sure and forgets the email.
     await runCron();
 
     expect(afterFailure).toEqual({ grants: true, approvers: [FRIEND] });
@@ -174,21 +198,6 @@ describe("who has approved a client", () => {
 
     expect(consent.status).toBe(500);
     expect(countGrants()).toBe(0);
-  });
-
-  it("covers approvals from before the upgrade: used ones, and those in Activity", async () => {
-    await approveNewClient(OWNER);
-    const db = world.env.DB;
-    db.sqlite.exec("DROP TABLE mcp_approvers; DELETE FROM activity; DELETE FROM mcp_client_usage");
-    db.sqlite.exec("INSERT INTO mcp_client_usage (email, client_id, last_used_at) VALUES ('used@example.com', 'c', 1), ('both@example.com', 'c', 1)");
-    const insertActivity = db.sqlite.prepare("INSERT INTO activity (at, email, via, action, outcome) VALUES (1, ?, 'dashboard', ?, 'success')");
-    insertActivity.run("both@example.com", "mcp_client_approve");
-    insertActivity.run("approved@example.com", "mcp_client_approve");
-    insertActivity.run("denied@example.com", "mcp_client_deny");
-
-    db.sqlite.exec(mcpApproversSql);
-
-    expect(readEmails("mcp_approvers")).toEqual(["approved@example.com", "both@example.com", "used@example.com"]);
   });
 
   it("also covers an old approval the upgrade couldn't find, once it is used", async () => {

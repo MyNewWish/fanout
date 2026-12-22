@@ -67,9 +67,16 @@ export function requireSession(): MiddlewareHandler<AppEnv> {
   };
 }
 
-/** Ends the sessions of emails that aren't allowed any more, so allowing one again needs a new sign-in; run from the cron. */
-export async function deleteRemovedSessions(db: D1Database, allowedEmails: readonly string[]): Promise<void> {
-  await db.prepare("DELETE FROM sessions WHERE email NOT IN (SELECT value FROM json_each(?))").bind(JSON.stringify(allowedEmails)).run();
+/**
+ * Ends the sessions of emails that aren't allowed any more, so allowing one again needs a new sign-in;
+ * run from the cron. Returns the emails, once per session.
+ */
+export async function deleteSessionsOfRemovedEmails(db: D1Database, allowedEmails: readonly string[]): Promise<string[]> {
+  const { results } = await db
+    .prepare("DELETE FROM sessions WHERE email NOT IN (SELECT value FROM json_each(?)) RETURNING email")
+    .bind(JSON.stringify(allowedEmails))
+    .all<{ email: string }>();
+  return results.map((row) => row.email);
 }
 
 /** Removes expired sessions and connect states; run from the cron. */
