@@ -10,20 +10,11 @@ import type { AppEnv } from "../http/app-env";
 import { recordInstanceUrl } from "../settings";
 import { isEmailAllowed, readSetupState } from "./allowlist";
 import { startSession } from "./sessions";
+import { rememberSignIn, takeSignIn } from "./sign-in-state";
 import { isAppRejectionCode, SIGN_IN_PROVIDER_CONFIGS, SignInProviderCodeError, SignInProviderError } from "./sign-in-providers";
-
-/** How long the browser has to come back from GitHub or Google. */
-const SIGN_IN_STATE_LIFETIME_MS = 10 * 60_000;
 
 /** Why sign-in was refused; the sign-in page explains each. */
 type SignInError = "not_allowed" | "not_verified" | "expired" | "denied" | "failed" | "app_rejected";
-
-/** What a sign-in state remembers between start and callback. */
-interface SignInState {
-  provider: SignInProvider;
-  codeVerifier: string;
-  returnTo: string;
-}
 
 /** Stands in for this site's origin when resolving a path; `.invalid` never names a real site. */
 const LOCAL_BASE = "https://fanout.invalid";
@@ -53,10 +44,7 @@ authRoutes.get("/:signInProvider/start", async (c) => {
   const config = SIGN_IN_PROVIDER_CONFIGS[provider];
   const state = createRandomToken();
   const codeVerifier = createRandomToken();
-  const data: SignInState = { provider, codeVerifier, returnTo: toLocalPath(c.req.query("returnTo")) };
-  await c.env.DB.prepare("INSERT INTO oauth_states (state, kind, data, expires_at) VALUES (?, 'sign_in', ?, ?)")
-    .bind(state, JSON.stringify(data), Date.now() + SIGN_IN_STATE_LIFETIME_MS)
-    .run();
+  await rememberSignIn(c, { state, provider, codeVerifier, returnTo: toLocalPath(c.req.query("returnTo")) });
 
   const url = new URL(config.authorizeUrl);
   url.search = new URLSearchParams({
@@ -80,12 +68,8 @@ authRoutes.get("/:signInProvider/callback", async (c) => {
   const setup = await readSetupState(c.env, origin);
   if (!isSignInProvider(provider) || !setup.isSignInConfigured) return c.redirect("/", 302);
 
-  // Single use: the row is deleted as it is read.
-  const row = await c.env.DB.prepare("DELETE FROM oauth_states WHERE state = ? AND kind = 'sign_in' RETURNING data, expires_at")
-    .bind(c.req.query("state") ?? "")
-    .first<{ data: string; expires_at: number }>();
-  const saved = row ? (JSON.parse(row.data) as SignInState) : null;
-  if (!row || !saved || row.expires_at <= Date.now() || saved.provider !== provider) return refuse("expired");
+  const saved = await takeSignIn(c, provider, c.req.query("state"));
+  if (!saved) return refuse("expired");
   const providerErrorCode = c.req.query("error");
   if (providerErrorCode) {
     console.error("sign-in refused by the provider", provider, providerErrorCode);

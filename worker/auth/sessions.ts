@@ -8,6 +8,7 @@ import { isKeyMismatch, KeyMismatchError } from "../config/key-check";
 import { createRandomToken, hashSha256 } from "../crypto";
 import { createErrorResponse } from "../http/errors";
 import type { AppEnv } from "../http/app-env";
+import { COOKIE_OPTIONS } from "../http/cookie-options";
 import { isEmailAllowed, readSetupState } from "./allowlist";
 
 /** The cookie's name; Hono adds the __Host- prefix, which pins it to this origin over HTTPS. */
@@ -22,14 +23,7 @@ export async function startSession(c: Context<AppEnv>, email: string): Promise<v
   await c.env.DB.prepare("INSERT INTO sessions (id, email, created_at, expires_at) VALUES (?, ?, ?, ?)")
     .bind(await hashSha256(token), email, now, now + SESSION_LIFETIME_MS)
     .run();
-  setCookie(c, SESSION_COOKIE, token, {
-    prefix: "host",
-    path: "/",
-    httpOnly: true,
-    secure: true,
-    sameSite: "Lax",
-    maxAge: SESSION_LIFETIME_MS / 1000,
-  });
+  setCookie(c, SESSION_COOKIE, token, { ...COOKIE_OPTIONS, maxAge: SESSION_LIFETIME_MS / 1000 });
 }
 
 /** The email of the session in this request's cookie, if it is live and still allowed; ends it otherwise. */
@@ -53,7 +47,7 @@ export async function readSessionEmail(c: Context<AppEnv>): Promise<string | nul
 export async function endSession(c: Context<AppEnv>): Promise<void> {
   const token = getCookie(c, SESSION_COOKIE, "host");
   if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(await hashSha256(token)).run();
-  deleteCookie(c, SESSION_COOKIE, { prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Lax" });
+  deleteCookie(c, SESSION_COOKIE, COOKIE_OPTIONS);
 }
 
 /**
@@ -73,7 +67,7 @@ export function requireSession(): MiddlewareHandler<AppEnv> {
   };
 }
 
-/** Removes expired sessions and sign-in states; run from the cron. */
+/** Removes expired sessions and connect states; run from the cron. */
 export async function deleteExpiredSessions(db: D1Database, now: number): Promise<void> {
   await db.batch([
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),

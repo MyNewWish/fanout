@@ -4,6 +4,8 @@ Spec: `../spec.md` (section "Approving an AI client"; user stories 3 to 5).
 
 **What to build:** the authorize route checks the client's request, then the session; without a session it stores nothing and sends the browser to the sign-in page with the full authorize address as the return path. The sign-in page passes a return path from its query to the start route. The Worker's return-path check stays the only judge of what is safe. The MCP test helper signs in before it authorizes.
 
+**Note from 01:** the return path travels in the sign-in cookie, and one longer than roughly 2,700 characters becomes "/". Authorize addresses are normally far shorter; decide here whether a longer one needs a clear error.
+
 **Blocked by:** 01
 
 **Status:** ready-for-agent

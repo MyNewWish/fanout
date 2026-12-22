@@ -80,7 +80,8 @@ I run Fanout on my own Cloudflare account, usually on the Free plan. A security 
 - The start route no longer writes a sign-in row to D1. The state token, sign-in provider, PKCE verifier, return path and expiry go into one short-lived cookie, encrypted with a key derived for this purpose alone.
 - The crypto module's encrypt and decrypt functions take a purpose, as signing already does. The existing purpose stays the default for saved logins, so nothing already stored becomes unreadable.
 - The cookie uses the same attributes as the session cookie (`__Host-` prefix, HttpOnly, Secure, SameSite=Lax) and lasts 10 minutes. SameSite=Lax is required, because the callback is a top-level navigation from another site.
-- The callback accepts a sign-in only when the cookie decrypts, hasn't expired, names this sign-in provider, and its state equals the one in the URL. Anything else is the existing `expired` refusal. The cookie is cleared on every callback outcome.
+- The callback accepts a sign-in only when the cookie decrypts, hasn't expired, names this sign-in provider, and its state equals the one in the URL. Anything else is the existing `expired` refusal. The cookie is cleared once its own sign-in ends, whether it succeeds, is refused or has expired. A callback for a different sign-in (an older tab, or a made-up one) leaves it alone, so the sign-in in progress still works. After an unexpected server error it stays until it expires; by then the provider's code is used up.
+- Browsers drop cookies over 4,096 bytes, so a return path that would make the cookie too long becomes "/".
 - **Trade-off:** the server no longer enforces single use itself. Clearing the cookie, the sign-in provider's single-use code and PKCE cover it.
 - There is one cookie, so the latest sign-in in a browser wins.
 
