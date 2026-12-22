@@ -2,31 +2,29 @@
 // Copyright (c) 2026 MyNewWish LLC <https://mynewwish.com>
 
 /**
- * Approving an MCP client. GET /authorize checks the client's request, binds a consent handle to this
- * browser, and sends the user to the dashboard's approval page (which signs them in first if needed).
+ * Approving an MCP client. GET /authorize checks the client's request, has the user sign in first if
+ * needed, binds a consent handle to this browser, and sends the user to the dashboard's approval page.
  * That page posts the decision to /api/mcp-consent, and the browser goes back to the client.
  * /api/mcp-clients lists approved clients and revokes them.
  */
-import { AuthorizationError, CimdFetchError, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
 import { Hono, type Context } from "hono";
 import type { McpClient, McpConsentRequest } from "../../shared/api";
 import type { McpClientId } from "../../shared/domain";
 import { recordActivity } from "../activity/activity-log";
 import { parseEmailList } from "../auth/allowlist";
+import { readSessionEmail } from "../auth/sessions";
 import { encodeBase64Url } from "../crypto";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
 import { readJsonObject } from "../http/field-values";
-import { toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-server";
+import { recordApprover } from "./approvers";
+import { listAllGrants, readOAuthHelpers, toGrantUserId, type McpGrantMetadata, type McpProps } from "./oauth-server";
 
 /** The dashboard page that asks for approval. */
 export const CONSENT_PAGE_PATH = "/connect-client";
-
-function readHelpers(c: Context<AppEnv>): OAuthHelpers {
-  const helpers = c.env.OAUTH_PROVIDER;
-  if (!helpers) throw new Error("OAUTH_PROVIDER is missing: requests must pass through the OAuth provider.");
-  return helpers;
-}
+/** The dashboard's sign-in page; its returnTo is where to go afterwards. */
+const SIGN_IN_PAGE_PATH = "/sign-in";
 
 /** A plain error page, for requests that can't safely be sent back to the client. */
 function showError(message: string): Response {
@@ -37,9 +35,14 @@ function showError(message: string): Response {
 export const authorizeRoutes = new Hono<AppEnv>();
 
 authorizeRoutes.get("/authorize", async (c) => {
-  const helpers = readHelpers(c);
+  const helpers = readOAuthHelpers(c.env);
   try {
     const request = await helpers.parseAuthRequest(c.req.raw);
+    // Beginning consent writes to KV, so a stranger mustn't get that far: sign in first, then come back here.
+    if (!(await readSessionEmail(c))) {
+      const { pathname, search } = new URL(c.req.url);
+      return c.redirect(`${SIGN_IN_PAGE_PATH}?${new URLSearchParams({ returnTo: `${pathname}${search}` })}`, 302);
+    }
     const details = await helpers.describeConsent(request);
     const consent = await helpers.beginConsent(request);
     // What the page shows. Every string came from the client; React escapes it.
@@ -64,7 +67,7 @@ authorizeRoutes.get("/authorize", async (c) => {
 export const mcpClientRoutes = new Hono<AppEnv>();
 
 mcpClientRoutes.post("/mcp-consent", async (c) => {
-  const helpers = readHelpers(c);
+  const helpers = readOAuthHelpers(c.env);
   const body = (await readJsonObject(c.req.raw)) as Partial<McpConsentRequest> | null;
   if (typeof body?.handle !== "string" || (body.decision !== "approve" && body.decision !== "deny")) {
     return createErrorResponse("validation", "Send the handle and a decision: approve or deny.");
@@ -81,6 +84,7 @@ mcpClientRoutes.post("/mcp-consent", async (c) => {
     const { clientName } = await helpers.describeConsent(approved.request);
     const props: McpProps = { email };
     const metadata: McpGrantMetadata = { clientName };
+    await recordApprover(c.env.DB, email);
     const { redirectTo } = await helpers.completeAuthorization({ request: approved.request, userId: await toGrantUserId(email), metadata, scope: approved.request.scope, props });
     await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_approve", target: { kind: "mcp_client", id: approved.request.clientId, label: clientName } });
     return Response.json({ redirectTo }, { headers: withoutLocation(approved.headers) });
@@ -100,26 +104,21 @@ function withoutLocation(headers: Headers): Headers {
 
 /** Every approved client of every allowed email, newest first. */
 async function listClients(c: Context<AppEnv>): Promise<(McpClient & { userId: string })[]> {
-  const helpers = readHelpers(c);
+  const helpers = readOAuthHelpers(c.env);
   const clients: (McpClient & { userId: string })[] = [];
   for (const email of parseEmailList(c.env.ALLOWED_EMAILS)) {
     const { results: usage } = await c.env.DB.prepare("SELECT client_id, last_used_at FROM mcp_client_usage WHERE email = ?").bind(email).all<{ client_id: string; last_used_at: number }>();
-    let cursor: string | undefined;
-    do {
-      const page = await helpers.listUserGrants(await toGrantUserId(email), { cursor });
-      for (const grant of page.items) {
-        clients.push({
-          id: grant.id as McpClientId,
-          name: (grant.metadata as Partial<McpGrantMetadata> | null)?.clientName ?? grant.clientId,
-          oauthClientId: grant.clientId,
-          authorizedByEmail: email,
-          createdAt: grant.createdAt * 1000,
-          lastUsedAt: usage.find((u) => u.client_id === grant.clientId)?.last_used_at ?? null,
-          userId: grant.userId,
-        });
-      }
-      cursor = page.cursor;
-    } while (cursor);
+    for (const grant of await listAllGrants(helpers, await toGrantUserId(email))) {
+      clients.push({
+        id: grant.id as McpClientId,
+        name: (grant.metadata as Partial<McpGrantMetadata> | null)?.clientName ?? grant.clientId,
+        oauthClientId: grant.clientId,
+        authorizedByEmail: email,
+        createdAt: grant.createdAt * 1000,
+        lastUsedAt: usage.find((u) => u.client_id === grant.clientId)?.last_used_at ?? null,
+        userId: grant.userId,
+      });
+    }
   }
   return clients.sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -130,7 +129,7 @@ mcpClientRoutes.delete("/mcp-clients/:mcpClientId", async (c) => {
   const client = (await listClients(c)).find((item) => item.id === c.req.param("mcpClientId"));
   if (!client) return createErrorResponse("not_found", "No such client. It may already be revoked.");
   // Revoking the grant deletes its tokens too: the client is refused from its next call.
-  await readHelpers(c).revokeGrant(client.id, client.userId);
+  await readOAuthHelpers(c.env).revokeGrant(client.id, client.userId);
   await recordActivity(c.env.DB, c.get("actor"), { action: "mcp_client_revoke", target: { kind: "mcp_client", id: client.oauthClientId, label: client.name } });
   return c.body(null, 204);
 });

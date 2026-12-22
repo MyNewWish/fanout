@@ -65,7 +65,7 @@ export async function createUploadLink(secret: string, origin: string, grant: Up
   return `${origin}/media/uploads/${grant.mediaId}?${query}`;
 }
 
-/** The upload an URL allows, or null when it's forged or expired. */
+/** The upload an URL allows, or null when it's forged or expired. The caller checks that its email and client still have access. */
 export async function readUploadLink(secret: string, mediaId: MediaId, url: URL, now = Date.now()): Promise<UploadGrant | null> {
   const grant: UploadGrant = {
     mediaId,

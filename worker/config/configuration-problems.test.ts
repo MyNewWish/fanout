@@ -60,6 +60,7 @@ interface BadValueRow {
 }
 
 const BAD_VALUES: BadValueRow[] = [
+  { name: "an allowlist of only commas", change: (env) => (env.ALLOWED_EMAILS = " , ,"), variable: "ALLOWED_EMAILS", severity: "blocking", value: null },
   { name: "an empty allowlist", change: (env) => (env.ALLOWED_EMAILS = ""), variable: "ALLOWED_EMAILS", severity: "blocking", value: null },
   {
     name: "an allowlist separated by semicolons",

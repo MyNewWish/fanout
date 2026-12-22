@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import type { SetupState, SignInProvider } from "../../shared/api";
 import type { Env } from "../env";
 import worker from "../index";
-import { createFakeContext, createFakeEnv } from "../testing/fake-env";
+import { createFakeContext, createFakeEnv, type FakeEnv } from "../testing/fake-env";
 import { createFakeNetwork, type FakeNetwork } from "../testing/fake-network";
-import { ORIGIN, signIn, withGitHubSignIn, withGoogleSignIn } from "../testing/sign-in";
+import { ORIGIN, readKeptCookies, signIn, withGitHubSignIn, withGoogleSignIn } from "../testing/sign-in";
 
 let network: FakeNetwork;
 
@@ -96,7 +96,7 @@ describe("signing in", () => {
     const { response } = await signIn(env, network, { provider: "github", email: "stranger@example.com" });
 
     expect(response.headers.get("location")).toBe("/sign-in?error=not_allowed");
-    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(readKeptCookies(response)).toBe("");
   });
 
   it("refuses an allowed email the sign-in provider hasn't verified", async () => {
@@ -105,7 +105,7 @@ describe("signing in", () => {
     const { response } = await signIn(env, network, { provider: "google", email: "owner@example.com", isVerified: false });
 
     expect(response.headers.get("location")).toBe("/sign-in?error=not_verified");
-    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(readKeptCookies(response)).toBe("");
   });
 
   it("uses each sign-in state once", async () => {
@@ -134,6 +134,146 @@ describe("signing in", () => {
   });
 });
 
+describe("a sign-in in progress", () => {
+  let env: FakeEnv;
+  beforeEach(() => {
+    env = withGoogleSignIn(withGitHubSignIn(createFakeEnv()));
+    network.on("POST https://github.com/login/oauth/access_token", () => Response.json({ access_token: "gh-token" }));
+    network.on("GET https://api.github.com/user/emails", () => Response.json([{ email: "owner@example.com", verified: true }]));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Starts a sign-in with GitHub; `cookie` is what the browser keeps while the person is away. */
+  async function start(query = ""): Promise<{ state: string; cookie: string; setCookie: string }> {
+    const response = await worker.fetch(request(`/auth/github/start${query}`), env, createFakeContext());
+    const state = new URL(response.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    return { state, cookie: readKeptCookies(response), setCookie: response.headers.get("set-cookie") ?? "" };
+  }
+
+  function finish(state: string, cookie: string, provider: SignInProvider = "github"): Promise<Response> {
+    return worker.fetch(request(`/auth/${provider}/callback?code=the-code&state=${state}`, { headers: { cookie } }), env, createFakeContext());
+  }
+
+  it("writes nothing to the database, however often it is started or a made-up one is finished", async () => {
+    for (let i = 0; i < 20; i++) await start();
+    await finish("made-up", "");
+    await finish("", "");
+
+    expect(env.DB.rows("SELECT * FROM oauth_states")).toEqual([]);
+  });
+
+  it("finishes in the browser that started it", async () => {
+    const { state, cookie } = await start();
+
+    const response = await finish(state, cookie);
+
+    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("set-cookie")).toContain("fanout_session=");
+  });
+
+  it("is refused in a browser that didn't start it", async () => {
+    const { state } = await start();
+    const other = await start();
+
+    const withoutCookie = await finish(state, "");
+    const inOtherBrowser = await finish(state, other.cookie);
+
+    for (const response of [withoutCookie, inOtherBrowser]) {
+      expect(response.headers.get("location")).toBe("/sign-in?error=expired");
+      expect(response.headers.get("set-cookie") ?? "").not.toContain("fanout_session=");
+    }
+  });
+
+  const CLEARED = /__Host-fanout_sign_in=; Max-Age=0; Path=\/; HttpOnly; Secure; SameSite=Lax/;
+
+  it("is forgotten by the browser once it succeeds", async () => {
+    const { state, cookie } = await start();
+
+    const response = await finish(state, cookie);
+
+    expect(response.headers.get("set-cookie")).toMatch(CLEARED);
+  });
+
+  it.each([
+    ["the person cancels", "error=access_denied", "denied"],
+    ["the provider sends no code", "", "denied"],
+    ["the provider fails", "error=server_error", "failed"],
+    ["the email isn't allowed", "code=the-code", "not_allowed"],
+  ])("is forgotten by the browser when %s", async (_reason, query, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    env.ALLOWED_EMAILS = "someone-else@example.com";
+    const { state, cookie } = await start();
+
+    const response = await worker.fetch(request(`/auth/github/callback?state=${state}&${query}`, { headers: { cookie } }), env, createFakeContext());
+
+    expect(response.headers.get("location")).toBe(`/sign-in?error=${error}`);
+    expect(response.headers.get("set-cookie")).toMatch(CLEARED);
+    expect(readKeptCookies(response)).toBe("");
+  });
+
+  it("works for the latest of two tabs, even after the older one came back and was refused", async () => {
+    const older = await start();
+    const latest = await start();
+
+    const refused = await finish(older.state, latest.cookie);
+    const finished = await finish(latest.state, latest.cookie);
+
+    expect(refused.headers.get("location")).toBe("/sign-in?error=expired");
+    // Clearing the cookie here would break the latest sign-in.
+    expect(refused.headers.get("set-cookie")).toBeNull();
+    expect(finished.headers.get("location")).toBe("/");
+  });
+
+  it("expires after 10 minutes, and is forgotten", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { state, cookie } = await start();
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+
+    const response = await finish(state, cookie);
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=expired");
+    expect(response.headers.get("set-cookie")).toMatch(CLEARED);
+  });
+
+  it("is refused when its cookie was changed", async () => {
+    const { state, cookie } = await start();
+    const middle = Math.floor(cookie.length / 2);
+    const changed = `${cookie.slice(0, middle)}${cookie[middle] === "A" ? "B" : "A"}${cookie.slice(middle + 1)}`;
+
+    const response = await finish(state, changed);
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=expired");
+    expect(response.headers.get("set-cookie")).toMatch(CLEARED);
+  });
+
+  it("is refused at the other sign-in provider's callback", async () => {
+    const { state, cookie } = await start();
+
+    const response = await finish(state, cookie, "google");
+
+    expect(response.headers.get("location")).toBe("/sign-in?error=expired");
+    expect(network.requests).toEqual([]);
+  });
+
+  it("is kept out of reach of scripts, and says nothing readable", async () => {
+    const { state, setCookie } = await start();
+
+    expect(setCookie).toMatch(/^__Host-fanout_sign_in=[\w-]+; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+    expect(setCookie).not.toContain(state);
+  });
+
+  it("still signs in when the page to return to is too long for a cookie", async () => {
+    const { state, cookie } = await start(`?returnTo=/posts?search=${"a".repeat(5000)}`);
+
+    const response = await finish(state, cookie);
+
+    // Browsers drop a cookie whose name and value pass 4,096 bytes.
+    expect(cookie.length).toBeLessThanOrEqual(4096);
+    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("set-cookie")).toContain("fanout_session=");
+  });
+});
+
 describe("when GitHub or Google turns sign-in down", () => {
   let errors: MockInstance<typeof console.error>;
   beforeEach(() => {
@@ -145,7 +285,7 @@ describe("when GitHub or Google turns sign-in down", () => {
   async function returnFromProvider(env: Env, provider: SignInProvider, query: string): Promise<Response> {
     const start = await worker.fetch(request(`/auth/${provider}/start`), env, createFakeContext());
     const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
-    return worker.fetch(request(`/auth/${provider}/callback?state=${state}&${query}`), env, createFakeContext());
+    return worker.fetch(request(`/auth/${provider}/callback?state=${state}&${query}`, { headers: { cookie: readKeptCookies(start) } }), env, createFakeContext());
   }
 
   /** Everything written to the error log, as one text. */

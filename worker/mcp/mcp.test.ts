@@ -6,14 +6,14 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSummary, ActivityEntry, McpClient, Page, PostDetail } from "../../shared/api";
-import { createPkceChallenge, createRandomToken } from "../crypto";
+import type { MediaId } from "../../shared/domain";
 import worker from "../index";
+import { createUploadLink } from "../media/media-links";
 import { answerBluesky } from "../testing/fake-bluesky";
 import { createFakeContext } from "../testing/fake-env";
+import { approveMcpClient, CLIENT_REDIRECT_URI as REDIRECT_URI, registerMcpClient } from "../testing/mcp-client";
 import { createPostingHarness, type PostingHarness } from "../testing/posting-harness";
 import { ORIGIN, signIn } from "../testing/sign-in";
-
-const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
 let world: PostingHarness;
 let account: AccountSummary;
@@ -29,48 +29,14 @@ function send(path: string, init: RequestInit = {}): Promise<Response> {
   return worker.fetch(new Request(`${ORIGIN}${path}`, init), world.env, createFakeContext());
 }
 
-function readCookies(response: Response): string {
-  return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
-}
-
 /** Registers a client, has the owner approve it in the dashboard, and returns its tokens. */
 async function authorizeClient(name = "Claude"): Promise<{ accessToken: string; refreshToken: string; clientId: string }> {
-  const registration = await send("/oauth/register", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ client_name: name, redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"] }),
-  });
-  const { client_id: clientId } = (await registration.json()) as { client_id: string };
-  const verifier = createRandomToken();
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: REDIRECT_URI,
-    code_challenge: await createPkceChallenge(verifier),
-    code_challenge_method: "S256",
-    state: "st4te",
-    resource: `${ORIGIN}/mcp`,
-  });
-  const authorize = await send(`/authorize?${query}`);
-  const page = new URL(authorize.headers.get("location")!, ORIGIN);
-  const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
-  const consent = await send("/api/mcp-consent", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: ORIGIN, cookie: `${cookie}; ${readCookies(authorize)}` },
-    body: JSON.stringify({ handle: page.searchParams.get("handle"), decision: "approve" }),
-  });
-  const { redirectTo } = (await consent.json()) as { redirectTo: string };
-  const back = new URL(redirectTo);
-  const token = await send("/oauth/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code: back.searchParams.get("code")!, redirect_uri: REDIRECT_URI, client_id: clientId, code_verifier: verifier, resource: `${ORIGIN}/mcp` }),
-  });
-  const tokens = (await token.json()) as { access_token: string; refresh_token: string };
-  expect(back.searchParams.get("state")).toBe("st4te");
+  const clientId = await registerMcpClient(world.env, name);
+  const { redirectTo, accessToken, refreshToken } = await approveMcpClient(world.env, world.network, clientId);
+  expect(new URL(redirectTo).searchParams.get("state")).toBe("st4te");
   // The code travels in a URL: it mustn't carry the owner's email.
   expect(redirectTo).not.toContain("example.com");
-  return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, clientId };
+  return { accessToken, refreshToken, clientId };
 }
 
 /** An MCP client using the token, talking to the Worker in-process. */
@@ -102,16 +68,47 @@ describe("authorising a client", () => {
     expect(server).toMatchObject({ authorization_endpoint: `${ORIGIN}/authorize`, registration_endpoint: `${ORIGIN}/oauth/register`, code_challenge_methods_supported: ["S256"] });
   });
 
-  it("sends the browser to the dashboard's approval page with what the page must show", async () => {
+  /** Registers a client and returns the address it opens in the browser to be approved. */
+  async function buildAuthorizePath(name: string): Promise<string> {
     const registration = await send("/oauth/register", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client_name: "Cursor <b>", redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }),
+      body: JSON.stringify({ client_name: name, redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }),
     });
     const { client_id } = (await registration.json()) as { client_id: string };
-    const query = new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256", state: "s" });
+    return `/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256", state: "s" })}`;
+  }
 
-    const response = await send(`/authorize?${query}`);
+  it("asks a signed-out browser to sign in first, storing nothing, then brings it back to the approval page", async () => {
+    const authorizePath = await buildAuthorizePath("Cursor");
+    const kvWrites = vi.spyOn(world.env.OAUTH_KV, "put");
+
+    const signedOut = await send(authorizePath);
+    const signInPage = new URL(signedOut.headers.get("location")!, ORIGIN);
+    const writesWhileSignedOut = kvWrites.mock.calls.length;
+    const returnTo = signInPage.searchParams.get("returnTo")!;
+    const { response: signedIn, cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com", returnTo });
+    const approval = await send(signedIn.headers.get("location")!, { headers: { cookie } });
+
+    expect(signedOut.status).toBe(302);
+    expect(signInPage.pathname).toBe("/sign-in");
+    expect(signedOut.headers.getSetCookie()).toEqual([]);
+    expect(writesWhileSignedOut).toBe(0);
+    expect(signedIn.headers.get("location")).toBe(authorizePath);
+    expect(new URL(approval.headers.get("location")!, ORIGIN).pathname).toBe("/connect-client");
+  });
+
+  it("explains an invalid request without asking to sign in", async () => {
+    const response = await send("/authorize?response_type=code&client_id=unknown");
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Start connecting again from your AI app.");
+  });
+
+  it("sends the browser to the dashboard's approval page with what the page must show", async () => {
+    const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
+
+    const response = await send(await buildAuthorizePath("Cursor <b>"), { headers: { cookie } });
     const page = new URL(response.headers.get("location")!, ORIGIN);
     const shown = JSON.parse(Buffer.from(page.searchParams.get("client")!, "base64url").toString());
 
@@ -123,9 +120,7 @@ describe("authorising a client", () => {
 
   it("won't approve without the browser that opened the page", async () => {
     const { cookie } = await signIn(world.env, world.network, { provider: "github", email: "owner@example.com" });
-    const registration = await send("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "X", redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none" }) });
-    const { client_id } = (await registration.json()) as { client_id: string };
-    const authorize = await send(`/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: REDIRECT_URI, code_challenge: "x".repeat(43), code_challenge_method: "S256" })}`);
+    const authorize = await send(await buildAuthorizePath("X"), { headers: { cookie } });
     const handle = new URL(authorize.headers.get("location")!, ORIGIN).searchParams.get("handle");
 
     // Signed in, but without the consent cookie /authorize set.
@@ -253,6 +248,92 @@ describe("approved clients", () => {
     const response = await send("/mcp", { method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe("an upload URL already handed out", () => {
+  interface Upload {
+    uploadUrl: string;
+    headers: Record<string, string>;
+  }
+
+  /** A client's upload URL for a 4-byte image. */
+  async function askForUpload(accessToken: string): Promise<Upload> {
+    const client = await connectMcp(accessToken);
+    return (await callTool<Upload>(client, "create_media_upload", { filename: "a.png", contentType: "image/png", sizeBytes: 4 })).value as Upload;
+  }
+
+  function put(uploadUrl: string): Promise<Response> {
+    return worker.fetch(new Request(uploadUrl, { method: "PUT", headers: { "content-type": "image/png", "content-length": "4" }, body: new Uint8Array(4) }), world.env, createFakeContext());
+  }
+
+  /** What an expired URL is answered with; every refusal must read the same. */
+  async function readExpiredRefusal(uploadUrl: string): Promise<{ status: number; body: unknown }> {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61 * 60_000 });
+    const response = await put(uploadUrl);
+    vi.useRealTimers();
+    return { status: response.status, body: await response.json() };
+  }
+
+  function readTraces() {
+    return { files: world.env.MEDIA.objects.size, media: world.env.DB.rows("SELECT id FROM media"), uploads: world.env.DB.rows("SELECT id FROM activity WHERE action = 'media_upload'") };
+  }
+
+  it.each<[string, (clientId: string) => Promise<void> | void]>([
+    ["its email leaves the allowlist", () => void (world.env.ALLOWED_EMAILS = "someone-else@example.com")],
+    [
+      "its client is revoked, though another person approved the same one",
+      async (clientId) => {
+        world.env.ALLOWED_EMAILS = "owner@example.com, friend@example.com";
+        await approveMcpClient(world.env, world.network, clientId, "friend@example.com");
+        const { body: clients } = await world.call<McpClient[]>("GET", "/api/mcp-clients");
+        await world.call("DELETE", `/api/mcp-clients/${clients.find((client) => client.authorizedByEmail === "owner@example.com")!.id}`);
+      },
+    ],
+  ])("is refused like an expired one, leaving no trace, once %s", async (_case, removeAccess) => {
+    const { accessToken, clientId } = await authorizeClient();
+    const { uploadUrl } = await askForUpload(accessToken);
+    const expired = await readExpiredRefusal(uploadUrl);
+    await removeAccess(clientId);
+
+    const response = await put(uploadUrl);
+
+    expect({ status: response.status, body: await response.json() }).toEqual(expired);
+    expect(readTraces()).toEqual({ files: 0, media: [], uploads: [] });
+  });
+
+  it("still works, once, when another client is revoked", async () => {
+    const { uploadUrl } = await askForUpload((await authorizeClient("Claude")).accessToken);
+    await authorizeClient("Cursor");
+    const { body: clients } = await world.call<McpClient[]>("GET", "/api/mcp-clients");
+    await world.call("DELETE", `/api/mcp-clients/${clients.find((client) => client.name === "Cursor")!.id}`);
+
+    expect((await put(uploadUrl)).status).toBe(200);
+    expect((await put(uploadUrl)).status).toBe(409);
+  });
+
+  it("makes no KV call when it is forged, has expired or its email isn't allowed", async () => {
+    const { uploadUrl } = await askForUpload((await authorizeClient()).accessToken);
+    const calls = (["get", "getWithMetadata", "put", "list", "delete"] as const).map((method) => vi.spyOn(world.env.OAUTH_KV, method));
+
+    const forged = await put(uploadUrl.replace("name=a.png", "name=b.png"));
+    const expired = await readExpiredRefusal(uploadUrl);
+    world.env.ALLOWED_EMAILS = "someone-else@example.com";
+    const removed = await put(uploadUrl);
+
+    expect([forged.status, expired.status, removed.status]).toEqual([400, 400, 400]);
+    for (const call of calls) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("needs only an allowed email when it names no client", async () => {
+    const buildUrl = (mediaId: string) =>
+      createUploadLink(world.env.ENCRYPTION_KEY, ORIGIN, { mediaId: mediaId as MediaId, type: "image/png", sizeBytes: 4, filename: "a.png", expiresAt: Date.now() + 60_000, email: "owner@example.com", clientId: "", clientName: "" });
+    const allowed = await put(await buildUrl("med_one"));
+    world.env.ALLOWED_EMAILS = "someone-else@example.com";
+    const removed = await put(await buildUrl("med_two"));
+
+    expect(allowed.status).toBe(200);
+    expect(removed.status).toBe(400);
   });
 });
 

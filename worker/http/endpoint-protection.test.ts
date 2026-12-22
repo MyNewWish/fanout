@@ -111,6 +111,34 @@ describe("the connect callback", () => {
     expect(await accounts()).toEqual([]);
   });
 
+  it("refuses a sign-in another person started, then still works once for the one who did", async () => {
+    world.env.ALLOWED_EMAILS = "owner@example.com, friend@example.com";
+    const { cookie: friendCookie } = await signIn(world.env, world.network, { provider: "github", email: "friend@example.com" });
+    const state = await startConnect();
+    const callback = `/oauth/x/callback?code=auth-code&state=${state}`;
+
+    const byFriend = await worker.fetch(new Request(`${ORIGIN}${callback}`, { headers: { cookie: friendCookie } }), world.env, createFakeContext());
+    const accountsAfterFriend = await accounts();
+    const byOwner = await world.call("GET", callback);
+    const replay = await world.call("GET", callback);
+
+    expect(byFriend.headers.get("location")).toBe(`/connectors/x?error=${encodeURIComponent("That sign-in expired. Try connecting again.")}`);
+    expect(accountsAfterFriend).toEqual([]);
+    expect(byOwner.headers.get("location")).toMatch(/^\/connectors\/x\?connected=/);
+    expect(await accounts()).toHaveLength(1);
+    expect(replay.headers.get("location")).toMatch(/^\/connectors\/x\?error=/);
+  });
+
+  it("refuses a sign-in saved before the upgrade, which doesn't say who started it", async () => {
+    const state = await startConnect();
+    await world.env.DB.prepare("UPDATE oauth_states SET data = json_remove(data, '$.email') WHERE state = ?").bind(state).run();
+
+    const response = await world.call("GET", `/oauth/x/callback?code=auth-code&state=${state}`);
+
+    expect(response.headers.get("location")).toBe(`/connectors/x?error=${encodeURIComponent("That sign-in expired. Try connecting again.")}`);
+    expect(await accounts()).toEqual([]);
+  });
+
   it("refuses a made-up sign-in", async () => {
     const response = await world.call("GET", "/oauth/x/callback?code=auth-code&state=made-up");
 

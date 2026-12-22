@@ -185,3 +185,18 @@ describe("an instance upgraded from v0.1.0", () => {
     expect(setup.configurationProblems).toEqual([expect.objectContaining({ variable: "ENCRYPTION_KEY", severity: "blocking" })]);
   });
 });
+
+describe("data saved by an earlier version", () => {
+  /** Made by v3.2.0 with the tests' ENCRYPTION_KEY, so a change to how stored data is encrypted fails here. */
+  const SAVED_X_APP = "CAferENz-b6WeP8PsjC-24mnptgOcZXdMF2_97QjmHNA19UASjbKGLdzyaJ2sSOx6HmCRgqsYpCH3LY-oTIhvZVkbHU-jVN2qUMQO1amp_9ZObPStiX_lnSpXjYFpg";
+
+  it("can still be read", async () => {
+    const world = await createPostingHarness();
+    await world.env.DB.prepare("INSERT INTO connector_apps (connector_id, values_encrypted, updated_at) VALUES ('x', ?, 0)").bind(SAVED_X_APP).run();
+
+    const { status, body } = await world.call("GET", "/api/connectors/x");
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ appValues: { clientId: "Y2xpZW50LWlkLWZvci14" }, savedSecretKeys: ["clientSecret"] });
+  });
+});

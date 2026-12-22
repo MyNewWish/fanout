@@ -54,7 +54,8 @@ function checkEmailList(variable: string, text: string, buildProblem: ProblemBui
 }
 
 const checkAllowlist: ConfigurationCheck = (env) => {
-  if (!env.ALLOWED_EMAILS?.trim()) {
+  // Commas alone name nobody, so that counts as not set.
+  if (!env.ALLOWED_EMAILS?.replaceAll(",", "").trim()) {
     return [
       buildBlockingProblem(
         "allowlist_missing",

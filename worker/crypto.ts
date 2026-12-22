@@ -53,9 +53,12 @@ function deriveKey(secret: string | undefined, purpose: string, usage: "aes" | "
   return key;
 }
 
+/** The purpose of what is stored in D1: logins and Connector App values. Changing it would make them unreadable. */
+const STORED_DATA_PURPOSE = "data";
+
 /** AES-256-GCM. The result is base64url(iv || ciphertext). */
-export async function encryptText(secret: string, plaintext: string): Promise<string> {
-  const key = await deriveKey(secret, "data", "aes");
+export async function encryptText(secret: string, plaintext: string, purpose = STORED_DATA_PURPOSE): Promise<string> {
+  const key = await deriveKey(secret, purpose, "aes");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(plaintext)));
   const out = new Uint8Array(iv.length + sealed.length);
@@ -64,21 +67,21 @@ export async function encryptText(secret: string, plaintext: string): Promise<st
   return encodeBase64Url(out);
 }
 
-/** Reverses encryptText; throws when the data was changed or the key differs. */
-export async function decryptText(secret: string, data: string): Promise<string> {
-  const key = await deriveKey(secret, "data", "aes");
+/** Reverses encryptText; throws when the data was changed, or the key or purpose differs. */
+export async function decryptText(secret: string, data: string, purpose = STORED_DATA_PURPOSE): Promise<string> {
+  const key = await deriveKey(secret, purpose, "aes");
   const raw = decodeBase64Url(data);
   return decoder.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.subarray(0, 12) }, key, raw.subarray(12)));
 }
 
 /** encryptText for a JSON value. */
-export async function encryptJson(secret: string, value: unknown): Promise<string> {
-  return encryptText(secret, JSON.stringify(value));
+export async function encryptJson(secret: string, value: unknown, purpose?: string): Promise<string> {
+  return encryptText(secret, JSON.stringify(value), purpose);
 }
 
 /** decryptText for a JSON value. */
-export async function decryptJson<T>(secret: string, data: string): Promise<T> {
-  return JSON.parse(await decryptText(secret, data)) as T;
+export async function decryptJson<T>(secret: string, data: string, purpose?: string): Promise<T> {
+  return JSON.parse(await decryptText(secret, data, purpose)) as T;
 }
 
 /** HMAC-SHA-256 of `payload` with the key for `purpose`, base64url. */

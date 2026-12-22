@@ -13,13 +13,7 @@ import { readSessionEmail } from "../auth/sessions";
 import type { AppEnv } from "../http/app-env";
 import { ConnectorError } from "../connector";
 import { findConnector } from "../connectors/registry";
-import { buildCallbackUrl } from "./connector-routes";
-
-/** The pending sign-in saved when it started. */
-interface ConnectState {
-  connectorId: string;
-  codeVerifier: string | null;
-}
+import { buildCallbackUrl, type ConnectState } from "./connector-routes";
 
 /** Mounted at /oauth. */
 export const connectCallbackRoutes = new Hono<AppEnv>();
@@ -34,9 +28,10 @@ connectCallbackRoutes.get("/:connectorId/callback", async (c) => {
 
   const url = new URL(c.req.url);
   const stateToken = url.searchParams.get("state") ?? "";
-  // Single use: a replayed callback finds nothing.
-  const row = await c.env.DB.prepare("DELETE FROM oauth_states WHERE state = ? AND kind = 'connect' RETURNING data, expires_at")
-    .bind(stateToken)
+  // Single use: a replayed callback finds nothing. Nor does anyone but the person who started it, so nobody can
+  // attach an Account through someone else's browser.
+  const row = await c.env.DB.prepare("DELETE FROM oauth_states WHERE state = ? AND kind = 'connect' AND json_extract(data, '$.email') = ? RETURNING data, expires_at")
+    .bind(stateToken, email)
     .first<{ data: string; expires_at: number }>();
   const state = row ? (JSON.parse(row.data) as ConnectState) : null;
   if (!row || !state || row.expires_at < Date.now() || state.connectorId !== connector.id) return fail("That sign-in expired. Try connecting again.");

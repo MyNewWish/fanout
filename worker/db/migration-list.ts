@@ -10,6 +10,8 @@ import retries from "../../migrations/0006_retries.sql";
 import budgets from "../../migrations/0007_budgets.sql";
 import mcp from "../../migrations/0008_mcp.sql";
 import activity from "../../migrations/0009_activity.sql";
+import clientRegistrations from "../../migrations/0010_client_registrations.sql";
+import mcpApprovers from "../../migrations/0011_mcp_approvers.sql";
 import type { Migration } from "../migrations";
 
 /** Every migration file in migrations/, in order. Add a line here with each new file. */
@@ -23,4 +25,6 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 7, name: "budgets", sql: budgets },
   { version: 8, name: "mcp", sql: mcp },
   { version: 9, name: "activity", sql: activity },
+  { version: 10, name: "client_registrations", sql: clientRegistrations },
+  { version: 11, name: "mcp_approvers", sql: mcpApprovers },
 ];

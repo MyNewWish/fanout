@@ -33,7 +33,16 @@ export interface SignInInput {
   country?: string;
 }
 
-/** Runs start and callback; answers GitHub's or Google's calls on the fake network. */
+/** The cookies a browser would keep from a response, as a Cookie header; cleared ones are left out. */
+export function readKeptCookies(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .filter((cookie) => !/; Max-Age=0(;|$)/.test(cookie))
+    .map((cookie) => cookie.split(";")[0])
+    .join("; ");
+}
+
+/** Runs start and callback in one browser; answers GitHub's or Google's calls on the fake network. */
 export async function signIn(env: Env, network: FakeNetwork, input: SignInInput) {
   const isVerified = input.isVerified ?? true;
   if (input.provider === "github") {
@@ -53,9 +62,9 @@ export async function signIn(env: Env, network: FakeNetwork, input: SignInInput)
   const query = input.returnTo ? `?returnTo=${encodeURIComponent(input.returnTo)}` : "";
   const start = await worker.fetch(new Request(`${ORIGIN}/auth/${input.provider}/start${query}`), env, createFakeContext());
   const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
-  const callback = new Request(`${ORIGIN}/auth/${input.provider}/callback?code=the-code&state=${state}`, { headers: input.headers });
+  const callback = new Request(`${ORIGIN}/auth/${input.provider}/callback?code=the-code&state=${state}`, { headers: { cookie: readKeptCookies(start), ...input.headers } });
   if (input.country) Object.assign(callback, { cf: { country: input.country } });
   const response = await worker.fetch(callback, env, createFakeContext());
-  const cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  const cookie = readKeptCookies(response);
   return { response, cookie, state };
 }

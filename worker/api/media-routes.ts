@@ -5,10 +5,13 @@
 import { Hono } from "hono";
 import type { MediaId } from "../../shared/domain";
 import { buildActor, recordActivity } from "../activity/activity-log";
+import { isEmailAllowed } from "../auth/allowlist";
 import type { Env } from "../env";
 import type { AppEnv } from "../http/app-env";
 import { createErrorResponse } from "../http/errors";
-import { isMediaLinkValid, readUploadLink } from "../media/media-links";
+import { isClientApproved } from "../mcp/approvers";
+import { readOAuthHelpers } from "../mcp/oauth-server";
+import { isMediaLinkValid, readUploadLink, type UploadGrant } from "../media/media-links";
 import { checkThumbnail, findMediaRow, MediaRejectedError, serveMediaObject, storeThumbnail, storeUpload, toMedia } from "../media/media-store";
 
 /** A whole number from a header, or null. */
@@ -67,11 +70,18 @@ mediaApiRoutes.put("/:mediaId/thumbnail", async (c) => {
 /** /media/:mediaId and /media/:mediaId/thumbnail: public, but only with a valid signed link. */
 export const mediaLinkRoutes = new Hono<{ Bindings: Env }>();
 
+/** Whether who asked for an upload URL still has access. Only for genuine URLs, so a forged one costs no KV call. */
+async function isAccessCurrent(env: Env, grant: UploadGrant): Promise<boolean> {
+  if (!isEmailAllowed(env, grant.email)) return false;
+  return !grant.clientId || isClientApproved(readOAuthHelpers(env), grant.email, grant.clientId);
+}
+
 /** An MCP client's upload, to the single-use URL create_media_upload returned. */
 mediaLinkRoutes.put("/uploads/:mediaId", async (c) => {
   const request = c.req.raw;
   const grant = await readUploadLink(c.env.ENCRYPTION_KEY, c.req.param("mediaId") as MediaId, new URL(request.url));
-  if (!grant) return createErrorResponse("validation", "This upload URL is invalid or has expired. Ask for a new one with create_media_upload.");
+  // One answer for all, so a refusal doesn't tell who is allowed.
+  if (!grant || !(await isAccessCurrent(c.env, grant))) return createErrorResponse("validation", "This upload URL is invalid or has expired. Ask for a new one with create_media_upload.");
   if (await findMediaRow(c.env.DB, grant.mediaId)) return createErrorResponse("conflict", "This upload URL was already used. Ask for a new one with create_media_upload.");
   const type = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (type !== grant.type) return createErrorResponse("validation", `Send the file with Content-Type: ${grant.type}, as the upload was created.`);

@@ -41,7 +41,8 @@ export function SignInPage({ setup }: { setup: SetupState }) {
   const [search] = useSearchParams();
   const location = useLocation();
   const error = search.get("error");
-  const returnTo = location.pathname === "/sign-in" ? "/" : `${location.pathname}${location.search}`;
+  // The Worker checks it stays on this site before returning there.
+  const returnTo = location.pathname === "/sign-in" ? (search.get("returnTo") ?? "/") : `${location.pathname}${location.search}`;
   return (
     <div className="flex min-h-screen flex-col">
       <main className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center gap-7 px-6 py-16">

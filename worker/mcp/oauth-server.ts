@@ -10,7 +10,7 @@
  * The issuer and resource are the Worker's own URL, which differs per deployment, so one provider is
  * made per origin the Worker is reached at.
  */
-import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { getOAuthApi, OAuthProvider, type GrantSummary, type OAuthHelpers, type OAuthProviderOptions } from "@cloudflare/workers-oauth-provider";
 import { hashSha256 } from "../crypto";
 import type { Env } from "../env";
 
@@ -44,25 +44,54 @@ export async function toGrantUserId(email: string): Promise<string> {
 
 type Handler = { fetch(request: Request, env: Env, ctx: ExecutionContext): Response | Promise<Response> };
 
+/** The provider's settings for one origin. */
+function buildProviderOptions(origin: string, app: Handler, mcp: Handler): OAuthProviderOptions<Env> {
+  return {
+    apiRoute: MCP_PATH,
+    apiHandler: mcp as never,
+    defaultHandler: app as never,
+    authorizeEndpoint: AUTHORIZE_PATH,
+    tokenEndpoint: TOKEN_PATH,
+    clientRegistrationEndpoint: REGISTER_PATH,
+    clientIdMetadataDocumentEnabled: true,
+    resourceMetadata: { resource: `${origin}${MCP_PATH}`, authorization_servers: [origin], resource_name: "Fanout" },
+    accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
+    refreshTokenIdleTTL: REFRESH_IDLE_TTL_SECONDS,
+  };
+}
+
 const providers = new Map<string, OAuthProvider<Env>>();
 
 /** The provider for the origin a request arrived at. */
 export function findOAuthServer(origin: string, app: Handler, mcp: Handler): OAuthProvider<Env> {
   let provider = providers.get(origin);
   if (!provider) {
-    provider = new OAuthProvider<Env>({
-      apiRoute: MCP_PATH,
-      apiHandler: mcp as never,
-      defaultHandler: app as never,
-      authorizeEndpoint: AUTHORIZE_PATH,
-      tokenEndpoint: TOKEN_PATH,
-      clientRegistrationEndpoint: REGISTER_PATH,
-      clientIdMetadataDocumentEnabled: true,
-      resourceMetadata: { resource: `${origin}${MCP_PATH}`, authorization_servers: [origin], resource_name: "Fanout" },
-      accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
-      refreshTokenIdleTTL: REFRESH_IDLE_TTL_SECONDS,
-    });
+    provider = new OAuthProvider<Env>(buildProviderOptions(origin, app, mcp));
     providers.set(origin, provider);
   }
   return provider;
+}
+
+/** The library's helpers, which it adds to the Env of every request it passes on. */
+export function readOAuthHelpers(env: Env): OAuthHelpers {
+  if (!env.OAUTH_PROVIDER) throw new Error("OAUTH_PROVIDER is missing: requests must pass through the OAuth provider.");
+  return env.OAUTH_PROVIDER;
+}
+
+/** The library's helpers for the cron, where no request brings them in env.OAUTH_PROVIDER. */
+export function createCronOAuthHelpers(env: Env, app: Handler, mcp: Handler): OAuthHelpers {
+  // Listing and revoking grants doesn't depend on the origin, and a cron run doesn't know it.
+  return getOAuthApi(buildProviderOptions("https://fanout.invalid", app, mcp), env);
+}
+
+/** Every grant of one user, from all pages. */
+export async function listAllGrants(helpers: OAuthHelpers, userId: string): Promise<GrantSummary[]> {
+  const grants: GrantSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await helpers.listUserGrants(userId, { cursor });
+    grants.push(...page.items);
+    cursor = page.cursor;
+  } while (cursor);
+  return grants;
 }
